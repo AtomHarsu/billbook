@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { Field } from "@/components/ui";
+import { Field, PasswordInput } from "@/components/ui";
 
 /* A ledger extract says what the product does faster than a feature list. */
 const EXTRACT = [
@@ -103,9 +103,9 @@ export default function LoginPage() {
               />
             </Field>
             <Field label="Password" required>
-              <input
+              <PasswordInput
                 className="input"
-                type="password"
+               
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => {

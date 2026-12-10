@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { IconChevron, IconClose, IconSearch } from "./icons";
+import { IconChevron, IconClose, IconEye, IconEyeOff, IconSearch } from "./icons";
 import { inr } from "@/lib/format";
 
 /* -------------------------------- layout -------------------------------- */
@@ -652,6 +652,27 @@ export function BarPair({
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+
+/* Password input with a show/hide toggle */
+export function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  const [show, setShow] = useState(false);
+  const { className, ...rest } = props;
+  return (
+    <div className="relative">
+      <input {...rest} type={show ? "text" : "password"} className={`input pr-11 ${className ?? ""}`} />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "Hide password" : "Show password"}
+        aria-pressed={show}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:text-bottle-700"
+      >
+        {show ? <IconEyeOff className="w-[18px] h-[18px]" /> : <IconEye className="w-[18px] h-[18px]" />}
+      </button>
     </div>
   );
 }

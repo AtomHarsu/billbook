@@ -21,6 +21,7 @@ import {
   Tabs,
   Td,
   Th,
+  PasswordInput,
   Toggle,
   useToast,
 } from "@/components/ui";
@@ -720,9 +721,9 @@ function SecurityTab() {
       >
         <div className="space-y-4">
           <Field label="New password" required hint="At least 8 characters">
-            <input
+            <PasswordInput
               className="input"
-              type="password"
+             
               autoComplete="new-password"
               value={pw}
               onChange={(e) => {
@@ -732,9 +733,9 @@ function SecurityTab() {
             />
           </Field>
           <Field label="Repeat new password" required>
-            <input
+            <PasswordInput
               className="input"
-              type="password"
+             
               autoComplete="new-password"
               value={pw2}
               onChange={(e) => {

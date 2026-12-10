@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { Field } from "@/components/ui";
+import { Field, PasswordInput } from "@/components/ui";
 
 /** For teammates an admin has already added: choose a password and join. */
 export default function JoinPage() {
@@ -54,9 +54,9 @@ export default function JoinPage() {
             />
           </Field>
           <Field label="Choose a password" required hint="At least 8 characters">
-            <input
+            <PasswordInput
               className="input"
-              type="password"
+             
               autoComplete="new-password"
               value={password}
               onChange={(e) => {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { Field, Select } from "@/components/ui";
+import { Field, PasswordInput, Select } from "@/components/ui";
 import { STATES } from "@/lib/constants";
 
 export default function RegisterPage() {
@@ -111,7 +111,7 @@ export default function RegisterPage() {
                   </Field>
                 </div>
                 <Field label="Password" required hint="At least 8 characters">
-                  <input className="input" type="password" value={form.password} onChange={set("password")} required />
+                  <PasswordInput value={form.password} onChange={set("password")} required />
                 </Field>
 
                 {error && (

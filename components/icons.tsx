@@ -87,3 +87,10 @@ export const IconLedger = (p: P) => (
 export const IconAttach = (p: P) => (
   <Svg {...p}><path d="M20 12.5 12.6 20a4.6 4.6 0 0 1-6.5-6.5l7.6-7.6a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" /></Svg>
 );
+
+export const IconEye = (p: P) => (
+  <Svg {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></Svg>
+);
+export const IconEyeOff = (p: P) => (
+  <Svg {...p}><path d="M4 4l16 16" /><path d="M10.6 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.8M6.5 7.2A16 16 0 0 0 2.5 12S6 18.5 12 18.5c1.4 0 2.6-.3 3.7-.8" /><path d="M9.9 9.9a2.8 2.8 0 0 0 4 4" /></Svg>
+);
