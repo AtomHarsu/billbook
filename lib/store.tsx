@@ -394,12 +394,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const year =
           new Date().getMonth() + 1 >= 4 ? new Date().getFullYear() : new Date().getFullYear() - 1;
-        const hasSession = await db.signUp(input.email.trim(), input.password);
-        if (!hasSession) {
+        let signedIn = false;
+        try {
+          signedIn = await db.signUp(input.email.trim(), input.password);
+        } catch (e) {
+          // A login left over from an earlier attempt that never created its business:
+          // sign in with the same password and finish the job instead of failing.
+          if (!/already registered/i.test((e as { message?: string }).message ?? "")) throw e;
+          await db.signIn(input.email.trim(), input.password);
+          signedIn = true;
+        }
+        if (!signedIn) {
           return {
             ok: false,
             error: "Check your inbox to confirm your email address, then sign in.",
           };
+        }
+        if (await db.fetchProfile()) {
+          await loadBook();
+          return { ok: true };
         }
         await db.registerBusiness({
           business_name: input.business_name.trim(),
@@ -419,8 +432,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       } catch (e) {
         const msg = (e as { message?: string }).message ?? "";
-        if (/already registered/i.test(msg))
-          return { ok: false, error: "An account already exists for this email address. Sign in instead." };
+        if (/invalid login/i.test(msg))
+          return { ok: false, error: "An account already exists for this email with a different password. Sign in instead." };
         return { ok: false, error: db.explain(e) };
       }
     },
