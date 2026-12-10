@@ -1,0 +1,306 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useStore, type NewBillInput } from "@/lib/store";
+import { billTotals } from "@/lib/calc";
+import { addDays, fmtDate, inr, today } from "@/lib/format";
+import { GST_RATES } from "@/lib/constants";
+import type { Bill } from "@/lib/types";
+import { Card, Field, PageHeader, Pill, Select, useToast } from "./ui";
+import { IconAttach, IconClose } from "./icons";
+
+export default function BillForm({ existing }: { existing?: Bill }) {
+  const store = useStore();
+  const router = useRouter();
+  const search = useSearchParams();
+  const { toast, toastNode } = useToast();
+
+  const preselect = search.get("vendor") ?? "";
+  const activeVendors = useMemo(
+    () => store.vendors.filter((v) => v.active || v.id === existing?.vendor_id),
+    [store.vendors, existing]
+  );
+
+  const [vendorId, setVendorId] = useState(existing?.vendor_id ?? preselect);
+  const [billNo, setBillNo] = useState(existing?.vendor_invoice_no ?? "");
+  const [billDate, setBillDate] = useState(existing?.bill_date ?? today());
+  const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
+  const [dueTouched, setDueTouched] = useState(Boolean(existing));
+  const [description, setDescription] = useState(existing?.description ?? "");
+  const [taxable, setTaxable] = useState(existing ? String(existing.taxable_amount) : "");
+  const [gstRate, setGstRate] = useState(existing?.gst_rate ?? 18);
+  const [attachment, setAttachment] = useState(existing?.attachment_name ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const vendor = store.vendors.find((v) => v.id === vendorId);
+  const effectiveDue = useMemo(() => {
+    if (dueTouched && dueDate) return dueDate;
+    if (!vendor) return dueDate || billDate;
+    return addDays(billDate, vendor.payment_terms_days);
+  }, [dueTouched, dueDate, vendor, billDate]);
+
+  const taxableNum = Number(taxable) || 0;
+  const t = billTotals(taxableNum, gstRate);
+
+  const duplicate = useMemo(
+    () =>
+      store.bills.some(
+        (b) =>
+          b.id !== existing?.id &&
+          b.vendor_id === vendorId &&
+          b.vendor_invoice_no.trim().toLowerCase() === billNo.trim().toLowerCase()
+      ),
+    [store.bills, vendorId, billNo, existing]
+  );
+
+  function save() {
+    if (!vendorId) return setError("Select a vendor.");
+    if (billNo.trim().length < 1) return setError("Enter the vendor's bill or invoice number.");
+    if (taxableNum <= 0) return setError("Enter the taxable amount on the bill.");
+    if (duplicate) return setError("A bill with this number already exists for this vendor.");
+
+    const payload: NewBillInput = {
+      vendor_id: vendorId,
+      vendor_invoice_no: billNo.trim(),
+      bill_date: billDate,
+      due_date: effectiveDue,
+      description: description.trim() || undefined,
+      taxable_amount: taxableNum,
+      gst_rate: gstRate,
+      attachment_name: attachment || undefined,
+    };
+
+    if (existing) {
+      store.updateBill(existing.id, payload, file);
+      toast("Bill updated");
+      router.push(`/bills/${existing.id}`);
+    } else {
+      const created = store.createBill(payload, file);
+      toast("Purchase bill recorded");
+      router.push(`/bills/${created.id}`);
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        back={existing ? { href: `/bills/${existing.id}`, label: "Bill" } : { href: "/bills", label: "Purchase bills" }}
+        title={existing ? `Edit ${existing.vendor_invoice_no}` : "Record purchase bill"}
+        subtitle="Enter the bill exactly as received from your vendor."
+      />
+
+      <div className="grid lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 space-y-5">
+          <Card title="Vendor & bill details">
+            <div className="space-y-4">
+              <Field label="Vendor" required>
+                {activeVendors.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-rule-strong p-4 text-center">
+                    <p className="text-sm text-ink-soft">No vendors yet.</p>
+                    <Link href="/vendors" className="btn btn-secondary btn-sm mt-2">
+                      Add a vendor first
+                    </Link>
+                  </div>
+                ) : (
+                  <Select
+                    value={vendorId}
+                    onChange={(e) => {
+                      setVendorId(e.target.value);
+                      setDueTouched(false);
+                      setError(null);
+                    }}
+                  >
+                    <option value="">Select a vendor…</option>
+                    {activeVendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} — {v.state}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+
+              {vendor && (
+                <div className="flex flex-wrap gap-2">
+                  <Pill>
+                    Terms: {vendor.payment_terms_days === 0 ? "immediate" : `${vendor.payment_terms_days} days`}
+                  </Pill>
+                  {vendor.gstin && <Pill>GSTIN {vendor.gstin}</Pill>}
+                  {vendor.bank_details && <Pill tone="brand">Bank details on file</Pill>}
+                </div>
+              )}
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Field
+                  label="Vendor bill / invoice number"
+                  required
+                  error={duplicate ? "Already recorded for this vendor" : undefined}
+                >
+                  <input
+                    className="input"
+                    value={billNo}
+                    onChange={(e) => {
+                      setBillNo(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="e.g. MSS/24-25/418"
+                  />
+                </Field>
+                <Field label="Bill date" required>
+                  <input
+                    className="input"
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => {
+                      setBillDate(e.target.value);
+                      setDueTouched(false);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <Field
+                label="Payment due date"
+                required
+                hint={!dueTouched && vendor ? `Auto from vendor terms: ${fmtDate(effectiveDue)}` : undefined}
+              >
+                <input
+                  className="input"
+                  type="date"
+                  value={effectiveDue}
+                  min={billDate}
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    setDueTouched(true);
+                  }}
+                />
+              </Field>
+
+              <Field label="Description">
+                <textarea
+                  className="input py-2 min-h-[72px]"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="What was purchased — e.g. MS Angle & Flat, 3.2 MT"
+                />
+              </Field>
+            </div>
+          </Card>
+
+          <Card title="Amount">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Taxable amount" required hint="Amount before GST">
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={taxable}
+                  onChange={(e) => {
+                    setTaxable(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="0.00"
+                />
+              </Field>
+              <Field label="GST rate" required>
+                <Select value={String(gstRate)} onChange={(e) => setGstRate(Number(e.target.value))}>
+                  {GST_RATES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}%
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </Card>
+
+          <Card title="Original bill attachment">
+            {attachment ? (
+              <div className="flex items-center gap-3 rounded-lg border border-rule px-3 py-2.5">
+                <IconAttach className="w-4 h-4 text-ink-faint shrink-0" />
+                <span className="text-sm text-ink-soft truncate flex-1">{attachment}</span>
+                <button
+                  onClick={() => {
+                    setAttachment("");
+                    setFile(null);
+                  }}
+                  className="p-1 text-ink-faint hover:text-signal-red"
+                  aria-label="Remove attachment"
+                >
+                  <IconClose className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-rule-strong px-4 py-6 cursor-pointer hover:border-bottle-200">
+                <IconAttach className="w-5 h-5 text-ink-faint" />
+                <span className="text-sm font-medium text-ink-soft">Attach vendor invoice</span>
+                <span className="text-2xs text-ink-faint">PDF or image</span>
+                <input
+                  type="file"
+                  accept="application/pdf,image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    if (f.size > 10 * 1024 * 1024) {
+                      setError("That file is over 10 MB. Attach a smaller PDF or image.");
+                      return;
+                    }
+                    setError(null);
+                    setAttachment(f.name);
+                    setFile(f);
+                  }}
+                />
+              </label>
+            )}
+            <p className="mt-2 text-2xs text-ink-faint">
+              Stored privately with the bill. Only people in your business can open it. Up to 10 MB.
+            </p>
+          </Card>
+        </div>
+
+        <div className="lg:sticky lg:top-8 h-max">
+          <Card title="Bill summary">
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-ink-soft">Taxable amount</dt>
+                <dd className="tabular-nums">{inr(taxableNum)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-ink-soft">GST @ {gstRate}%</dt>
+                <dd className="tabular-nums">{inr(t.gst_amount)}</dd>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-rule">
+                <dt className="font-semibold text-ink">Total bill amount</dt>
+                <dd className="text-lg font-bold tabular-nums text-ink">{inr(t.total_amount)}</dd>
+              </div>
+            </dl>
+
+            {error && (
+              <div className="mt-4 rounded-lg bg-signal-redsoft border border-signal-red/20 px-3 py-2 text-sm text-signal-red">
+                {error}
+              </div>
+            )}
+
+            <div className="mt-4 space-y-2">
+              <button className="btn btn-primary w-full" onClick={save}>
+                {existing ? "Save bill" : "Record bill"}
+              </button>
+              <button
+                className="btn btn-secondary w-full"
+                onClick={() => router.push(existing ? `/bills/${existing.id}` : "/bills")}
+              >
+                Cancel
+              </button>
+            </div>
+          </Card>
+        </div>
+      </div>
+      {toastNode}
+    </>
+  );
+}

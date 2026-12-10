@@ -1,0 +1,141 @@
+/* Self-hosted so the app loads fast on a patchy connection and never
+   depends on a font CDN. */
+@import "@fontsource-variable/instrument-sans/index.css";
+@import "@fontsource-variable/newsreader/index.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Every figure in this app is money or a count, so lining tabular
+     numerals are the default, not an opt-in. Columns line up everywhere. */
+  table,
+  .tnum,
+  input[type="number"] {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  ::selection {
+    @apply bg-bottle-100 text-bottle-900;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-bottle-600 ring-offset-2 ring-offset-paper;
+  }
+
+  /* Date and number spinners add visual noise to a dense form. */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  /* ---------------------------------------------------------------- buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded
+           px-4 min-h-[42px] text-[0.8125rem] font-medium tracking-[-0.003em]
+           transition-colors duration-150
+           disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply bg-bottle-700 text-white hover:bg-bottle-800 active:bg-bottle-900;
+  }
+  .btn-secondary {
+    @apply bg-paper text-ink-soft ring-1 ring-inset ring-rule-strong
+           hover:bg-canvas hover:text-ink;
+  }
+  .btn-ghost {
+    @apply text-ink-soft hover:bg-rule-soft hover:text-ink px-3;
+  }
+  .btn-danger {
+    @apply bg-paper text-signal-red ring-1 ring-inset ring-signal-red/25
+           hover:bg-signal-redsoft;
+  }
+  .btn-sm {
+    @apply min-h-[34px] px-3 text-xs;
+  }
+
+  /* ----------------------------------------------------------------- fields */
+  .input {
+    @apply w-full rounded bg-paper px-3 min-h-[42px]
+           text-base sm:text-sm text-ink
+           ring-1 ring-inset ring-rule-strong
+           placeholder:text-ink-faint
+           focus:outline-none focus:ring-[1.5px] focus:ring-bottle-600;
+  }
+  .label {
+    @apply block text-xs font-medium text-ink-muted mb-1.5;
+  }
+
+  /* --------------------------------------------------------------- surfaces */
+  /* Paper, not a card kit: a hairline defines the edge, and only genuinely
+     floating things (modal, compose button) get a shadow. */
+  .sheet {
+    @apply bg-paper rounded-lg ring-1 ring-rule;
+  }
+
+  /* A ledger strip — figures separated by rules rather than boxed up. */
+  .strip {
+    @apply bg-paper rounded-lg ring-1 ring-rule divide-y sm:divide-y-0 sm:divide-x divide-rule-soft;
+  }
+}
+
+@layer utilities {
+  .rupee {
+    font-size: 0.86em;
+    letter-spacing: 0.01em;
+    @apply text-ink-muted;
+  }
+  .display {
+    @apply font-serif tracking-[-0.02em];
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+/* ------------------------------------------------------------------- print */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFEFB;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .sheet {
+    box-shadow: none !important;
+    --tw-ring-color: transparent !important;
+  }
+  .print-plain {
+    border: 0 !important;
+    border-radius: 0 !important;
+    --tw-ring-color: transparent !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
