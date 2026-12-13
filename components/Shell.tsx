@@ -1,6 +1,6 @@
 "use client";
 
-import InstallApp from "./InstallApp";
+import InstallApp, { InstallBanner } from "./InstallApp";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -159,6 +159,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <IconSearch />
             </Link>
           </div>
+          <InstallBanner />
         </header>
 
         <main className="px-5 py-7 sm:px-8 lg:px-12 lg:py-10 pb-28 lg:pb-14 max-w-[1180px] mx-auto">
