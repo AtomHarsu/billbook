@@ -7,3 +7,8 @@ next-env.d.ts
 .vercel
 .claude
 skills-lock.json
+
+# generated service worker
+public/sw.js
+public/sw.js.map
+public/swe-worker-*.js

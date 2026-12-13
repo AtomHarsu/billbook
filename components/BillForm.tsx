@@ -7,9 +7,11 @@ import { useStore, type NewBillInput } from "@/lib/store";
 import { billTotals } from "@/lib/calc";
 import { addDays, fmtDate, inr, today } from "@/lib/format";
 import { GST_RATES } from "@/lib/constants";
+import { matchVendor, parseBillText } from "@/lib/billParse";
+import { readBillImage, type OcrStage } from "@/lib/ocr";
 import type { Bill } from "@/lib/types";
 import { Card, Field, PageHeader, Pill, Select, useToast } from "./ui";
-import { IconAttach, IconClose, IconPlus } from "./icons";
+import { IconAttach, IconCamera, IconClose, IconPlus } from "./icons";
 
 interface StockLine {
   id: string;
@@ -46,6 +48,11 @@ export default function BillForm({ existing }: { existing?: Bill }) {
   const [lines, setLines] = useState<StockLine[]>(() =>
     (existing?.items ?? []).map((it) => ({ id: it.id, product_id: it.product_id, description: it.description, qty: it.qty }))
   );
+  const [scanStage, setScanStage] = useState<OcrStage | null>(null);
+  const [scanNote, setScanNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  const [scanText, setScanText] = useState("");
+  const [unknownVendor, setUnknownVendor] = useState<string | null>(null);
+
   const vendor = store.vendors.find((v) => v.id === vendorId);
   const effectiveDue = useMemo(() => {
     if (dueTouched && dueDate) return dueDate;
@@ -66,6 +73,61 @@ export default function BillForm({ existing }: { existing?: Bill }) {
       ),
     [store.bills, vendorId, billNo, existing]
   );
+
+  /** Reads a photo of the vendor's bill (on this device) and fills in what it can find. */
+  async function scan(picked: File) {
+    setScanStage("loading");
+    setScanNote(null);
+    setScanText("");
+    setUnknownVendor(null);
+    setError(null);
+    try {
+      const text = await readBillImage(picked, setScanStage);
+      setScanText(text);
+      const bill = parseBillText(text, { ownGstin: store.business.gstin });
+      let found = 0;
+
+      const known = matchVendor(activeVendors, { name: bill.vendor_name, gstin: bill.vendor_gstin });
+      if (known) {
+        setVendorId(known.id);
+        found++;
+      } else if (bill.vendor_name) {
+        setUnknownVendor(bill.vendor_name);
+      }
+      if (bill.invoice_number) {
+        setBillNo(bill.invoice_number);
+        found++;
+      }
+      if (bill.invoice_date) {
+        setBillDate(bill.invoice_date);
+        found++;
+      }
+      if (bill.due_date) {
+        setDueDate(bill.due_date);
+        setDueTouched(true);
+      } else {
+        setDueTouched(false);
+      }
+      if (bill.taxable_amount) {
+        setTaxable(String(bill.taxable_amount));
+        found++;
+      }
+      if (bill.gst_rate !== undefined) setGstRate(bill.gst_rate);
+
+      // Keep the photo with the bill, as if it had been attached by hand.
+      setFile(picked);
+      setAttachment(picked.name);
+
+      setScanNote(
+        found >= 3
+          ? { tone: "ok", text: "Bill read on this device. Check every figure against the original before you record it." }
+          : { tone: "warn", text: "Only some details could be read. Try a clearer, straight-on photo, or fill in the rest by hand." }
+      );
+    } catch (e) {
+      setScanNote({ tone: "warn", text: (e as Error).message || "The bill couldn't be read. Enter it by hand." });
+    }
+    setScanStage(null);
+  }
 
   function save() {
     if (!vendorId) return setError("Select a vendor.");
@@ -108,6 +170,78 @@ export default function BillForm({ existing }: { existing?: Bill }) {
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
+          {!existing && (
+            <Card title="Read a bill from a photo">
+              <p className="text-sm text-ink-soft">
+                Photograph your vendor&apos;s bill. BillBook reads the vendor, bill number, date and amounts on this device
+                (free, nothing is uploaded) and fills in the form below. You check it, then record it.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <label className={`btn btn-primary btn-sm cursor-pointer ${scanStage ? "opacity-50 pointer-events-none" : ""}`}>
+                  <IconCamera className="w-4 h-4" />
+                  {scanStage === "loading" ? "Getting ready…" : scanStage === "reading" ? "Reading the bill…" : "Take a photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    disabled={Boolean(scanStage)}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void scan(f);
+                    }}
+                  />
+                </label>
+                <label className={`btn btn-secondary btn-sm cursor-pointer ${scanStage ? "opacity-50 pointer-events-none" : ""}`}>
+                  <IconAttach className="w-4 h-4" />
+                  Choose an image
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={Boolean(scanStage)}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void scan(f);
+                    }}
+                  />
+                </label>
+              </div>
+              {scanStage === "loading" && (
+                <p className="mt-2 text-xs text-ink-muted">The first read downloads a small reading model (about 6 MB). Later reads are quicker.</p>
+              )}
+              {scanNote && (
+                <p
+                  className={`mt-3 text-[0.8125rem] border-l-2 pl-3 ${
+                    scanNote.tone === "ok" ? "border-signal-green text-signal-green" : "border-signal-ochre text-signal-ochre"
+                  }`}
+                >
+                  {scanNote.text}
+                </p>
+              )}
+              {unknownVendor && (
+                <div className="mt-3 rounded-lg bg-signal-ochresoft border border-signal-ochre/20 px-3 py-2.5 text-[0.8125rem] text-signal-ochre flex flex-wrap items-center gap-2">
+                  <span className="flex-1 min-w-[12rem]">
+                    <strong>{unknownVendor}</strong> isn&apos;t in your vendor list.
+                  </span>
+                  {store.allows("vendor.manage") && (
+                    <Link href="/vendors" className="btn btn-secondary btn-sm">
+                      Add this vendor
+                    </Link>
+                  )}
+                </div>
+              )}
+              {scanText && (
+                <details className="mt-3 text-xs text-ink-muted">
+                  <summary className="cursor-pointer">Show the text that was read</summary>
+                  <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas p-3 font-mono text-[0.6875rem] text-ink-soft">{scanText}</pre>
+                </details>
+              )}
+            </Card>
+          )}
+
           <Card title="Vendor & bill details">
             <div className="space-y-4">
               <Field label="Vendor" required>

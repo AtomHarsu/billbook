@@ -1,5 +1,6 @@
 "use client";
 
+import InstallApp from "./InstallApp";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -281,6 +282,7 @@ function UserBlock({ onNavigate }: { onNavigate?: () => void }) {
   if (!currentUser) return null;
   return (
     <div className="border-t border-white/10 p-3">
+      <InstallApp />
       <div className="flex items-center gap-3 px-2 py-1.5">
         <div className="w-8 h-8 rounded-full bg-bottle-800 text-bottle-100 text-2xs font-medium flex items-center justify-center shrink-0 ring-1 ring-white/10">
           {initials(currentUser.name)}

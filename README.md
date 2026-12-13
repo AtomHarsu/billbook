@@ -202,3 +202,13 @@ Run `supabase/migrations/002_enhancements.sql` in the Supabase SQL editor (after
    `insert into platform_admins (email) values ('you@example.com') on conflict do nothing;`
    Sign in with that email and an **Administration** entry appears in the menu.
 2. Open sign-ups for everyone. In Supabase → Authentication, check that **Allow new users to sign up** is on (it is on for this project, and "Confirm email" is off). If you ever turn "Confirm email" on, set up a custom SMTP provider first (Authentication → SMTP Settings), because Supabase's built-in mailer sends only a couple of emails per hour.
+
+### Update: free bill reading and installable app
+
+| Change | Where |
+|---|---|
+| **Read a bill from a photo.** On Purchase bills → Record, take or choose a photo; the vendor, bill number, date, amounts and GST rate are read **on the person's own device** with PaddleOCR (open source, MIT), so it is free and nothing is uploaded. The first read downloads a ~6 MB model (from Hugging Face) and a WebAssembly runtime (from jsDelivr); the browser keeps them. Always check the figures. Photos and screenshots only, not PDFs. | `lib/ocr.ts`, `lib/billParse.ts` |
+| **Installable app (PWA).** BillBook can be installed on a phone or computer ("Install BillBook app" in the menu, or the browser's install button; on iPhone use Share → Add to Home Screen). Service worker by Serwist (open source). It only keeps the app's own files; business data is never cached, and an offline page appears when there is no connection. | `app/manifest.ts`, `sw/index.ts`, `app/offline/page.tsx`, `components/InstallApp.tsx` |
+
+The service worker (`public/sw.js`) is generated during `npm run build` and is not committed.
+
