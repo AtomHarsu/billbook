@@ -101,9 +101,6 @@ export const IconShare = (p: P) => (
 export const IconBox = (p: P) => (
   <Svg {...p}><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z" /><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" /></Svg>
 );
-export const IconCamera = (p: P) => (
-  <Svg {...p}><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.4" /></Svg>
-);
 export const IconShield = (p: P) => (
   <Svg {...p}><path d="M12 3 5 6v5.5c0 4.2 2.8 7.4 7 9.5 4.2-2.1 7-5.3 7-9.5V6l-7-3Z" /><path d="M9 12l2.2 2.2L15.5 10" /></Svg>
 );

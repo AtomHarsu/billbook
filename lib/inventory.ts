@@ -154,7 +154,7 @@ export function movementsFor(productId: string, book: StockBook): Movement[] {
   });
 }
 
-/** Best guess at which product a scanned or typed line refers to. */
+/** Best guess at which product a typed line refers to. */
 export function matchProduct(
   products: Product[],
   line: { description: string; hsn?: string }

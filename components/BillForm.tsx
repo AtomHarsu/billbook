@@ -6,13 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useStore, type NewBillInput } from "@/lib/store";
 import { billTotals } from "@/lib/calc";
 import { addDays, fmtDate, inr, today } from "@/lib/format";
-import { GST_RATES, GST_STATE_CODES, STATES } from "@/lib/constants";
-import { matchProduct } from "@/lib/inventory";
-import { matchVendor, prepareScanFile, snapGstRate } from "@/lib/scan";
-import { scanBillFile, explain } from "@/lib/supabase/queries";
+import { GST_RATES } from "@/lib/constants";
 import type { Bill } from "@/lib/types";
-import { Card, Field, Modal, PageHeader, Pill, Select, useToast } from "./ui";
-import { IconAttach, IconCamera, IconClose, IconPlus } from "./icons";
+import { Card, Field, PageHeader, Pill, Select, useToast } from "./ui";
+import { IconAttach, IconClose, IconPlus } from "./icons";
 
 interface StockLine {
   id: string;
@@ -49,13 +46,6 @@ export default function BillForm({ existing }: { existing?: Bill }) {
   const [lines, setLines] = useState<StockLine[]>(() =>
     (existing?.items ?? []).map((it) => ({ id: it.id, product_id: it.product_id, description: it.description, qty: it.qty }))
   );
-  const [scanning, setScanning] = useState(false);
-  const [scanNote, setScanNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
-  const [pendingVendor, setPendingVendor] = useState<{ name: string; gstin: string } | null>(null);
-  const [vendorModal, setVendorModal] = useState(false);
-  const [vendorForm, setVendorForm] = useState({ name: "", mobile: "", gstin: "", state: store.business.state });
-  const [vendorError, setVendorError] = useState<string | null>(null);
-
   const vendor = store.vendors.find((v) => v.id === vendorId);
   const effectiveDue = useMemo(() => {
     if (dueTouched && dueDate) return dueDate;
@@ -76,90 +66,6 @@ export default function BillForm({ existing }: { existing?: Bill }) {
       ),
     [store.bills, vendorId, billNo, existing]
   );
-
-  /** Reads a photo or PDF of the vendor's bill and fills in the form from it. */
-  async function scan(picked: File) {
-    setScanning(true);
-    setScanNote(null);
-    setError(null);
-    setPendingVendor(null);
-    try {
-      const prepared = await prepareScanFile(picked);
-      const bill = await scanBillFile(prepared);
-      let found = 0;
-
-      const vendorMatch = matchVendor(activeVendors, { name: bill.vendor_name, gstin: bill.vendor_gstin });
-      if (vendorMatch) {
-        setVendorId(vendorMatch.id);
-        found++;
-      } else if (bill.vendor_name) {
-        setPendingVendor({ name: bill.vendor_name, gstin: bill.vendor_gstin ?? "" });
-      }
-      if (bill.invoice_number) {
-        setBillNo(bill.invoice_number);
-        found++;
-      }
-      if (bill.invoice_date) {
-        setBillDate(bill.invoice_date);
-        found++;
-      }
-      if (bill.due_date) {
-        setDueDate(bill.due_date);
-        setDueTouched(true);
-      } else {
-        setDueTouched(false);
-      }
-      if (bill.taxable_amount) {
-        setTaxable(String(bill.taxable_amount));
-        found++;
-      }
-      if (bill.gst_rate !== undefined) setGstRate(snapGstRate(bill.gst_rate));
-      if (bill.description) setDescription(bill.description);
-
-      const mapped: StockLine[] = bill.items
-        .filter((it) => it.qty > 0)
-        .map((it) => ({
-          id: lineId(),
-          product_id: matchProduct(store.products, it)?.id,
-          description: it.description,
-          qty: it.qty,
-        }));
-      setLines(mapped);
-
-      // Keep the original with the bill, as if it had been attached by hand.
-      setFile(prepared);
-      setAttachment(prepared.name);
-
-      setScanNote({
-        tone: found >= 3 ? "ok" : "warn",
-        text:
-          found >= 3
-            ? "Bill read. Check every figure against the original before you record it."
-            : "Only some details could be read. Fill in the rest by hand.",
-      });
-    } catch (e) {
-      setScanNote({ tone: "warn", text: (e as Error).message || explain(e) });
-    }
-    setScanning(false);
-  }
-
-  function addScannedVendor() {
-    const name = vendorForm.name.trim();
-    if (name.length < 2) return setVendorError("Enter the vendor's name.");
-    if (!/^\d{10}$/.test(vendorForm.mobile.replace(/\D/g, ""))) return setVendorError("Enter a 10-digit mobile number.");
-    const saved = store.saveVendor({
-      name,
-      mobile: vendorForm.mobile.replace(/\D/g, ""),
-      gstin: vendorForm.gstin.trim().toUpperCase() || undefined,
-      state: vendorForm.state,
-      payment_terms_days: 30,
-    });
-    setVendorId(saved.id);
-    setDueTouched(false);
-    setPendingVendor(null);
-    setVendorModal(false);
-    toast("Vendor added");
-  }
 
   function save() {
     if (!vendorId) return setError("Select a vendor.");
@@ -202,82 +108,6 @@ export default function BillForm({ existing }: { existing?: Bill }) {
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
-          {!existing && (
-            <Card title="Scan a purchase bill">
-              <p className="text-sm text-ink-soft">
-                Photograph or upload your vendor&apos;s bill. BillBook reads the vendor, bill number, date, amounts and items,
-                and fills in the form below. You check it, then record it.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <label className={`btn btn-primary btn-sm cursor-pointer ${scanning ? "opacity-50 pointer-events-none" : ""}`}>
-                  <IconCamera className="w-4 h-4" />
-                  {scanning ? "Reading the bill…" : "Take a photo"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    disabled={scanning}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) void scan(f);
-                    }}
-                  />
-                </label>
-                <label className={`btn btn-secondary btn-sm cursor-pointer ${scanning ? "opacity-50 pointer-events-none" : ""}`}>
-                  <IconAttach className="w-4 h-4" />
-                  Upload PDF or image
-                  <input
-                    type="file"
-                    accept="application/pdf,image/*"
-                    className="hidden"
-                    disabled={scanning}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) void scan(f);
-                    }}
-                  />
-                </label>
-              </div>
-              {scanNote && (
-                <p
-                  className={`mt-3 text-[0.8125rem] border-l-2 pl-3 ${
-                    scanNote.tone === "ok" ? "border-signal-green text-signal-green" : "border-signal-ochre text-signal-ochre"
-                  }`}
-                >
-                  {scanNote.text}
-                </p>
-              )}
-              {pendingVendor && (
-                <div className="mt-3 rounded-lg bg-signal-ochresoft border border-signal-ochre/20 px-3 py-2.5 text-[0.8125rem] text-signal-ochre flex flex-wrap items-center gap-2">
-                  <span className="flex-1 min-w-[12rem]">
-                    <strong>{pendingVendor.name}</strong> isn&apos;t in your vendor list.
-                  </span>
-                  {store.allows("vendor.manage") && (
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        const code = pendingVendor.gstin.slice(0, 2);
-                        setVendorForm({
-                          name: pendingVendor.name,
-                          mobile: "",
-                          gstin: pendingVendor.gstin,
-                          state: GST_STATE_CODES[code] ?? store.business.state,
-                        });
-                        setVendorError(null);
-                        setVendorModal(true);
-                      }}
-                    >
-                      Add this vendor
-                    </button>
-                  )}
-                </div>
-              )}
-            </Card>
-          )}
-
           <Card title="Vendor & bill details">
             <div className="space-y-4">
               <Field label="Vendor" required>
@@ -560,51 +390,6 @@ export default function BillForm({ existing }: { existing?: Bill }) {
           </Card>
         </div>
       </div>
-      <Modal
-        open={vendorModal}
-        onClose={() => setVendorModal(false)}
-        title="Add this vendor"
-        footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setVendorModal(false)}>
-              Cancel
-            </button>
-            <button className="btn btn-primary" onClick={addScannedVendor}>
-              Add vendor
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <Field label="Vendor name" required>
-            <input className="input" value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} />
-          </Field>
-          <Field label="Mobile number" required hint="10 digits. It isn't printed on most bills, so please add it.">
-            <input
-              className="input"
-              inputMode="numeric"
-              value={vendorForm.mobile}
-              onChange={(e) => {
-                setVendorForm({ ...vendorForm, mobile: e.target.value });
-                setVendorError(null);
-              }}
-            />
-          </Field>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Field label="GSTIN">
-              <input className="input uppercase" value={vendorForm.gstin} onChange={(e) => setVendorForm({ ...vendorForm, gstin: e.target.value })} />
-            </Field>
-            <Field label="State" required>
-              <Select value={vendorForm.state} onChange={(e) => setVendorForm({ ...vendorForm, state: e.target.value })}>
-                {STATES.map((st) => (
-                  <option key={st}>{st}</option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          {vendorError && <p className="text-[0.8125rem] text-signal-red">{vendorError}</p>}
-        </div>
-      </Modal>
       {toastNode}
     </>
   );

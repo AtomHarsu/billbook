@@ -492,39 +492,3 @@ export async function adminListUsers(businessId: string): Promise<AdminUser[]> {
 export async function adminSetUserRole(userId: string, role: User["role"]) {
   must(await getSupabase().rpc("admin_set_user_role", { p_user: userId, p_role: role }));
 }
-
-/* -------------------------------- bill scanning -------------------------------- */
-
-export interface ScannedBill {
-  vendor_name?: string;
-  vendor_gstin?: string;
-  invoice_number?: string;
-  invoice_date?: string;
-  due_date?: string;
-  taxable_amount?: number;
-  gst_rate?: number;
-  gst_amount?: number;
-  total_amount?: number;
-  description?: string;
-  items: { description: string; hsn?: string; qty: number; unit?: string; rate?: number }[];
-}
-
-/** Sends a photo or PDF of a purchase bill to the server, which reads it. */
-export async function scanBillFile(file: File): Promise<ScannedBill> {
-  const sb = getSupabase();
-  const { data } = await sb.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("Sign in again to scan a bill.");
-
-  const form = new FormData();
-  form.append("file", file);
-  let res: Response;
-  try {
-    res = await fetch("/api/scan-bill", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
-  } catch {
-    throw new Error("Can't reach the server. Check your connection and try again.");
-  }
-  const body = (await res.json().catch(() => ({}))) as { error?: string; bill?: ScannedBill };
-  if (!res.ok || !body.bill) throw new Error(body.error ?? "The bill couldn't be read. Enter it by hand.");
-  return body.bill;
-}

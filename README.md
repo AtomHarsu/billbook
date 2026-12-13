@@ -194,7 +194,6 @@ Run `supabase/migrations/002_enhancements.sql` in the Supabase SQL editor (after
 | **Real PDF invoices.** Download PDF, Share PDF and WhatsApp now send an actual PDF file. On phones the share sheet attaches it; on computers it is downloaded and WhatsApp opens with the message. | `lib/invoicePdf.ts`, `lib/export.ts` |
 | **Digital signature** uploaded in Settings → Business profile; prints on invoices and PDFs. | `businesses.signature_url` |
 | **Inventory** with stock on hand, low-stock alerts, adjustments and stock history. Pick products on invoices; record stock received on purchase bills. | `/inventory`, `lib/inventory.ts` |
-| **Scan a purchase bill.** Photo or PDF in, bill form filled out. Needs `ANTHROPIC_API_KEY` on the server. | `app/api/scan-bill/route.ts` |
 | **Free-trial limit.** New businesses may create 25 invoices; existing ones stay unlimited. The limit is changeable per business at `/admin`. Enforced in the database. | `businesses.invoice_limit`, `/admin` |
 
 ### One-time setup after the migration
@@ -202,5 +201,4 @@ Run `supabase/migrations/002_enhancements.sql` in the Supabase SQL editor (after
 1. Make yourself a platform administrator (SQL editor):
    `insert into platform_admins (email) values ('you@example.com') on conflict do nothing;`
    Sign in with that email and an **Administration** entry appears in the menu.
-2. Add `ANTHROPIC_API_KEY` to the Vercel environment variables to switch on bill scanning.
-3. Open sign-ups for everyone. In Supabase → Authentication, check that **Allow new users to sign up** is on. If "Confirm email" is on, Supabase's built-in mailer only sends a handful of emails per hour, which is why only 2-3 new accounts could get in. Either set up a custom SMTP provider (Authentication → SMTP Settings) or turn "Confirm email" off.
+2. Open sign-ups for everyone. In Supabase → Authentication, check that **Allow new users to sign up** is on (it is on for this project, and "Confirm email" is off). If you ever turn "Confirm email" on, set up a custom SMTP provider first (Authentication → SMTP Settings), because Supabase's built-in mailer sends only a couple of emails per hour.
