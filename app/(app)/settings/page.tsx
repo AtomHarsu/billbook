@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { STATES } from "@/lib/constants";
-import { explain, uploadLogo } from "@/lib/supabase/queries";
+import { explain, uploadLogo, uploadSignature } from "@/lib/supabase/queries";
 import { ROLE_DESC, ROLE_LABEL } from "@/lib/permissions";
 import { fmtDateTime, initials } from "@/lib/format";
 import {
@@ -78,6 +78,8 @@ function BusinessTab() {
   const [saved, setSaved] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [sigBusy, setSigBusy] = useState(false);
+  const [sigError, setSigError] = useState<string | null>(null);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -175,6 +177,62 @@ function BusinessTab() {
               </label>
             </div>
             {logoError && <p className="text-[0.8125rem] text-signal-red mt-2">{logoError}</p>}
+          </Field>
+
+          <Field
+            label="Digital signature"
+            hint="PNG or JPG of the authorised signatory's signature, up to 1 MB. A transparent PNG looks best. It prints automatically on every invoice and invoice PDF."
+          >
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="w-40 h-16 rounded-lg border border-dashed border-rule-strong bg-white flex items-center justify-center overflow-hidden">
+                {form.signature_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={form.signature_url} alt="Signature" className="max-w-full max-h-full object-contain" />
+                ) : (
+                  <span className="text-2xs text-ink-faint">No signature yet</span>
+                )}
+              </div>
+              <label className={`btn btn-secondary btn-sm cursor-pointer ${sigBusy || !editable ? "opacity-50 pointer-events-none" : ""}`}>
+                {sigBusy ? "Uploading…" : form.signature_url ? "Replace signature" : "Upload signature"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="hidden"
+                  disabled={sigBusy || !editable}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    if (f.size > 1024 * 1024) return setSigError("That image is over 1 MB.");
+                    setSigBusy(true);
+                    setSigError(null);
+                    try {
+                      const url = await uploadSignature(store.business.id, f);
+                      setForm((cur) => ({ ...cur, signature_url: url }));
+                      store.updateBusiness({ signature_url: url });
+                      toast("Signature saved. It now prints on invoices.");
+                    } catch (err) {
+                      setSigError(explain(err));
+                    }
+                    setSigBusy(false);
+                  }}
+                />
+              </label>
+              {form.signature_url && editable && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setForm((cur) => ({ ...cur, signature_url: null }));
+                    store.updateBusiness({ signature_url: null });
+                    toast("Signature removed");
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            {sigError && <p className="text-[0.8125rem] text-signal-red mt-2">{sigError}</p>}
           </Field>
 
           <div className="flex items-center gap-3 pt-2">
@@ -340,14 +398,20 @@ function UsersTab() {
   const [editing, setEditing] = useState<User | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<User | null>(null);
   const [form, setForm] = useState({ name: "", email: "", mobile: "", role: "staff" as Role });
+  const [formError, setFormError] = useState<string | null>(null);
+  const activeAdmins = store.users.filter((u) => u.active && u.role === "admin");
+  /** The only admin can't be demoted or deactivated; the database refuses it too. */
+  const isOnlyAdmin = (u: User | null) => Boolean(u && u.active && u.role === "admin" && activeAdmins.length === 1);
 
   function startAdd() {
     setEditing(null);
+    setFormError(null);
     setForm({ name: "", email: "", mobile: "", role: "staff" });
     setOpen(true);
   }
   function startEdit(u: User) {
     setEditing(u);
+    setFormError(null);
     setForm({ name: u.name, email: u.email, mobile: u.mobile ?? "", role: u.role });
     setOpen(true);
   }
@@ -398,7 +462,7 @@ function UsersTab() {
                         <button className="btn btn-secondary btn-sm" onClick={() => startEdit(u)}>
                           Edit
                         </button>
-                        {u.active && u.id !== store.currentUser?.id && (
+                        {u.active && u.id !== store.currentUser?.id && !isOnlyAdmin(u) && (
                           <button className="btn btn-danger btn-sm" onClick={() => setConfirmRemove(u)}>
                             Deactivate
                           </button>
@@ -439,7 +503,7 @@ function UsersTab() {
               className="btn btn-primary"
               disabled={!valid}
               onClick={() => {
-                store.saveUser({
+                const res = store.saveUser({
                   id: editing?.id,
                   name: form.name.trim(),
                   email: form.email.trim(),
@@ -447,6 +511,10 @@ function UsersTab() {
                   role: form.role,
                   active: editing?.active ?? true,
                 });
+                if (!res.ok) {
+                  setFormError(res.error ?? "Could not save this user.");
+                  return;
+                }
                 setOpen(false);
                 toast(editing ? "User updated" : "User added");
               }}
@@ -476,8 +544,25 @@ function UsersTab() {
               inputMode="numeric"
             />
           </Field>
-          <Field label="Role" required hint={ROLE_DESC[form.role]}>
-            <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+          <Field
+            label="Role"
+            required
+            hint={
+              isOnlyAdmin(editing)
+                ? "This is the only admin, so the role is locked. Make another person an admin first."
+                : editing?.id === store.currentUser?.id && editing?.role === "admin"
+                ? "You are changing your own role. You will lose access to settings and users unless another admin restores it."
+                : ROLE_DESC[form.role]
+            }
+          >
+            <Select
+              value={form.role}
+              disabled={isOnlyAdmin(editing)}
+              onChange={(e) => {
+                setForm({ ...form, role: e.target.value as Role });
+                setFormError(null);
+              }}
+            >
               {(["admin", "accountant", "staff", "viewer"] as Role[]).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
@@ -485,6 +570,7 @@ function UsersTab() {
               ))}
             </Select>
           </Field>
+          {formError && <p className="text-[0.8125rem] text-signal-red">{formError}</p>}
           <p className="text-2xs text-ink-faint">
             Share the sign-in address with them. They choose "Set your password" on the sign-in page, using this
             email, to join your business.
@@ -499,9 +585,11 @@ function UsersTab() {
         confirmLabel="Deactivate"
         onCancel={() => setConfirmRemove(null)}
         onConfirm={() => {
-          if (confirmRemove) store.removeUser(confirmRemove.id);
+          if (confirmRemove) {
+            const res = store.removeUser(confirmRemove.id);
+            toast(res.ok ? "User deactivated" : res.error ?? "Could not deactivate this user");
+          }
           setConfirmRemove(null);
-          toast("User deactivated");
         }}
       />
       {toastNode}

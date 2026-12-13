@@ -8,11 +8,14 @@ import { getSupabase } from "./client";
 import type {
   AuditEntry,
   Bill,
+  BillItem,
   Business,
   Customer,
   Invoice,
   Payment,
+  Product,
   ReminderSettings,
+  StockAdjustment,
   User,
   Vendor,
 } from "../types";
@@ -35,6 +38,19 @@ export function clean<T>(value: T): T {
 export function explain(e: unknown): string {
   const err = e as { message?: string; code?: string; details?: string } | undefined;
   if (!err) return "Something went wrong.";
+  const text = err.message ?? "";
+  if (/INVOICE_LIMIT_REACHED/.test(text))
+    return "This account has used all of its invoices. Ask BillBook support to raise your limit.";
+  if (/LAST_ADMIN/.test(text))
+    return "A business must keep at least one active admin. Make someone else an admin first.";
+  if (/over_email_send_rate_limit|email rate limit|rate limit/i.test(text))
+    return "Too many sign-up emails were sent just now. Please wait a few minutes and try again.";
+  if (/Bucket not found/i.test(text))
+    return "File storage isn't set up yet. Run the latest migration in Supabase, then try again.";
+  if (/Payload too large|exceeded the maximum allowed size/i.test(text))
+    return "That file is too large.";
+  if (/violates row-level security/i.test(text) && /storage|object/i.test(text))
+    return "The file couldn't be stored: storage permissions are missing. Run the latest migration in Supabase.";
   if (err.code === "23505") return "That number or name is already in use. Choose a different one.";
   if (err.code === "42501" || /row-level security/i.test(err.message ?? ""))
     return "Your role doesn't allow this change.";
@@ -136,7 +152,10 @@ export async function fetchBusiness(id: string) {
 
 export async function fetchBook(businessId: string) {
   const sb = getSupabase();
-  const [business, users, customers, vendors, invoices, items, bills, payments, allocations, reminders, audit] =
+  const [
+    business, users, customers, vendors, invoices, items, bills, payments, allocations, reminders, audit,
+    products, adjustments, billItems,
+  ] =
     await Promise.all([
       sb.from("businesses").select("*").eq("id", businessId).single(),
       sb.from("business_users").select("*").eq("business_id", businessId).order("created_at"),
@@ -149,11 +168,17 @@ export async function fetchBook(businessId: string) {
       sb.from("payment_allocations").select("*").limit(20000),
       sb.from("reminder_settings").select("*").eq("business_id", businessId).maybeSingle(),
       sb.from("audit_log").select("*").eq("business_id", businessId).order("at", { ascending: false }).limit(200),
+      sb.from("products").select("*").eq("business_id", businessId).order("name"),
+      sb.from("stock_adjustments").select("*").eq("business_id", businessId).order("adj_date", { ascending: false }).limit(5000),
+      sb.from("bill_items").select("*").limit(20000),
     ]);
 
   for (const r of [business, users, customers, vendors, invoices, items, bills, payments, allocations, reminders, audit]) {
     if (r.error) throw r.error;
   }
+  // Inventory tables arrive with migration 002. Until it has been run, the
+  // rest of the book must still load, so a missing table is not an error.
+  const inventoryReady = !products.error && !adjustments.error && !billItems.error;
 
   const itemsByInvoice = new Map<string, Invoice["items"]>();
   for (const it of clean(items.data ?? []) as (Invoice["items"][number] & { invoice_id: string; line_no: number })[]) {
@@ -167,6 +192,15 @@ export async function fetchBook(businessId: string) {
       (a, b) => (a as unknown as { line_no: number }).line_no - (b as unknown as { line_no: number }).line_no
     ),
   }));
+
+  const billItemsByBill = new Map<string, BillItem[]>();
+  if (inventoryReady) {
+    for (const it of clean(billItems.data ?? []) as (BillItem & { bill_id: string })[]) {
+      const list = billItemsByBill.get(it.bill_id) ?? [];
+      list.push(it);
+      billItemsByBill.set(it.bill_id, list);
+    }
+  }
 
   const allocByPayment = new Map<string, Payment["allocations"]>();
   for (const a of allocations.data ?? []) {
@@ -185,7 +219,9 @@ export async function fetchBook(businessId: string) {
     customers: clean(customers.data ?? []) as Customer[],
     vendors: clean(vendors.data ?? []) as Vendor[],
     invoices: invoiceRows,
-    bills: clean(bills.data ?? []) as Bill[],
+    bills: (clean(bills.data ?? []) as Bill[]).map((b) => ({ ...b, items: billItemsByBill.get(b.id) ?? [] })),
+    products: inventoryReady ? (clean(products.data ?? []) as Product[]) : [],
+    stockAdjustments: inventoryReady ? (clean(adjustments.data ?? []) as StockAdjustment[]) : [],
     payments: paymentRows,
     reminders: (clean(reminders.data) ?? null) as ReminderSettings | null,
     audit: clean(audit.data ?? []) as AuditEntry[],
@@ -212,6 +248,9 @@ function itemRows(invoiceId: string, items: Invoice["items"]) {
   return items.map((it, i) => ({
     invoice_id: invoiceId,
     line_no: i + 1,
+    // Only sent when a product is picked, so invoices keep saving on a database
+    // that hasn't had migration 002 yet.
+    ...(it.product_id ? { product_id: it.product_id } : {}),
     description: it.description,
     hsn: it.hsn ?? null,
     qty: it.qty,
@@ -259,15 +298,33 @@ export async function patchInvoice(id: string, patch: Partial<Pick<Invoice, "sta
 
 /* --------------------------------- bills --------------------------------- */
 
+function billItemRows(billId: string, items: BillItem[] = []) {
+  return items
+    .filter((it) => it.description.trim() || it.product_id)
+    .map((it) => ({
+      bill_id: billId,
+      product_id: it.product_id ?? null,
+      description: it.description.trim() || "Item",
+      qty: it.qty,
+    }));
+}
+
 export async function insertBill(b: Bill) {
-  must(await getSupabase().from("bills").insert(b));
+  const { items, ...header } = b;
+  must(await getSupabase().from("bills").insert(header));
+  const rows = billItemRows(b.id, items);
+  if (rows.length) must(await getSupabase().from("bill_items").insert(rows));
 }
 
 export async function updateBillRow(b: Bill) {
-  const { id, business_id: _b, created_at: _c, ...rest } = b;
+  const { id, business_id: _b, created_at: _c, items, ...rest } = b;
   void _b;
   void _c;
-  must(await getSupabase().from("bills").update(rest).eq("id", id));
+  const sb = getSupabase();
+  must(await sb.from("bills").update(rest).eq("id", id));
+  must(await sb.from("bill_items").delete().eq("bill_id", id));
+  const rows = billItemRows(id, items);
+  if (rows.length) must(await sb.from("bill_items").insert(rows));
 }
 
 export async function patchBill(id: string, patch: Partial<Pick<Bill, "status" | "cancelled_reason">>) {
@@ -328,21 +385,33 @@ export async function removePayment(id: string) {
   must(await getSupabase().from("payments").delete().eq("id", id));
 }
 
-/** Logos are public (they print on invoices), stored under <business_id>/. */
-export async function uploadLogo(businessId: string, file: File) {
+/**
+ * Logos and signatures are public (they print on invoices), stored under
+ * <business_id>/. Every upload gets a fresh timestamped name, so nothing is
+ * ever overwritten and no "upsert" (which needs extra SELECT/UPDATE rights) is used.
+ */
+async function uploadBrandImage(kind: "logo" | "signature", businessId: string, file: File) {
   const sb = getSupabase();
-  const ext = (file.name.split(".").pop() ?? "png").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const path = `${businessId}/logo-${Date.now()}.${ext}`;
-  const { error } = await sb.storage.from("business-logos").upload(path, file, { upsert: true });
+  const fromType = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "";
+  const ext = fromType || (file.name.split(".").pop() ?? "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const path = `${businessId}/${kind}-${Date.now()}.${ext}`;
+  const { error } = await sb.storage
+    .from("business-logos")
+    .upload(path, file, { upsert: false, contentType: file.type || undefined, cacheControl: "3600" });
   if (error) throw error;
   return sb.storage.from("business-logos").getPublicUrl(path).data.publicUrl;
 }
 
+export const uploadLogo = (businessId: string, file: File) => uploadBrandImage("logo", businessId, file);
+export const uploadSignature = (businessId: string, file: File) => uploadBrandImage("signature", businessId, file);
+
 /* ---------------------------- settings and team ---------------------------- */
 
 export async function updateBusinessRow(id: string, patch: Partial<Business>) {
-  const { id: _id, ...rest } = patch;
+  // The invoice limit is changed only by a BillBook administrator, never from here.
+  const { id: _id, invoice_limit: _limit, ...rest } = patch;
   void _id;
+  void _limit;
   must(await getSupabase().from("businesses").update(rest).eq("id", id));
 }
 
@@ -362,4 +431,100 @@ export async function updateUserRow(u: User) {
 
 export async function insertAudit(entry: AuditEntry, userId?: string) {
   must(await getSupabase().from("audit_log").insert({ ...entry, user_id: userId ?? null }));
+}
+
+/* -------------------------------- inventory -------------------------------- */
+
+export async function upsertProduct(p: Product) {
+  must(await getSupabase().from("products").upsert({ ...p, sku: p.sku || null, hsn: p.hsn || null }));
+}
+
+export async function insertStockAdjustment(a: StockAdjustment, createdBy?: string) {
+  must(await getSupabase().from("stock_adjustments").insert({ ...a, created_by: createdBy ?? null }));
+}
+
+/* ----------------------------- platform administration ----------------------------- */
+
+export interface AdminBusiness {
+  id: string;
+  business_name: string;
+  owner_name: string;
+  email?: string;
+  mobile?: string;
+  created_at: string;
+  invoice_limit?: number | null;
+  invoice_count: number;
+  user_count: number;
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: User["role"];
+  active: boolean;
+}
+
+/** True for the people who run BillBook itself. Quietly false if migration 002 isn't applied. */
+export async function isPlatformAdmin(): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc("is_platform_admin");
+  if (error) return false;
+  return data === true;
+}
+
+export async function adminListBusinesses(): Promise<AdminBusiness[]> {
+  const rows = must(await getSupabase().rpc("admin_list_businesses")) as AdminBusiness[];
+  return (clean(rows) ?? []).map((r) => ({
+    ...r,
+    invoice_count: Number(r.invoice_count),
+    user_count: Number(r.user_count),
+  }));
+}
+
+export async function adminSetInvoiceLimit(businessId: string, limit: number | null) {
+  must(await getSupabase().rpc("admin_set_invoice_limit", { p_business: businessId, p_limit: limit }));
+}
+
+export async function adminListUsers(businessId: string): Promise<AdminUser[]> {
+  return clean(must(await getSupabase().rpc("admin_list_users", { p_business: businessId })) as AdminUser[]);
+}
+
+export async function adminSetUserRole(userId: string, role: User["role"]) {
+  must(await getSupabase().rpc("admin_set_user_role", { p_user: userId, p_role: role }));
+}
+
+/* -------------------------------- bill scanning -------------------------------- */
+
+export interface ScannedBill {
+  vendor_name?: string;
+  vendor_gstin?: string;
+  invoice_number?: string;
+  invoice_date?: string;
+  due_date?: string;
+  taxable_amount?: number;
+  gst_rate?: number;
+  gst_amount?: number;
+  total_amount?: number;
+  description?: string;
+  items: { description: string; hsn?: string; qty: number; unit?: string; rate?: number }[];
+}
+
+/** Sends a photo or PDF of a purchase bill to the server, which reads it. */
+export async function scanBillFile(file: File): Promise<ScannedBill> {
+  const sb = getSupabase();
+  const { data } = await sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in again to scan a bill.");
+
+  const form = new FormData();
+  form.append("file", file);
+  let res: Response;
+  try {
+    res = await fetch("/api/scan-bill", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection and try again.");
+  }
+  const body = (await res.json().catch(() => ({}))) as { error?: string; bill?: ScannedBill };
+  if (!res.ok || !body.bill) throw new Error(body.error ?? "The bill couldn't be read. Enter it by hand.");
+  return body.bill;
 }

@@ -10,6 +10,7 @@ import { ROLE_LABEL } from "@/lib/permissions";
 import {
   IconBell,
   IconBill,
+  IconBox,
   IconClose,
   IconDashboard,
   IconInvoice,
@@ -19,6 +20,7 @@ import {
   IconReport,
   IconSearch,
   IconSettings,
+  IconShield,
   IconTruck,
   IconUsers,
   IconWallet,
@@ -40,6 +42,7 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
       { href: "/dashboard", label: "Overview", short: "Overview", Icon: IconDashboard },
       { href: "/invoices", label: "Sales invoices", short: "Invoices", Icon: IconInvoice },
       { href: "/bills", label: "Purchase bills", short: "Bills", Icon: IconBill },
+      { href: "/inventory", label: "Inventory", short: "Inventory", Icon: IconBox },
       { href: "/payments", label: "Payments", short: "Payments", Icon: IconWallet },
     ],
   },
@@ -61,6 +64,12 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
   },
 ];
 
+/** Only for the people who run BillBook itself. */
+const ADMIN_GROUP = {
+  heading: "BillBook",
+  items: [{ href: "/admin", label: "Administration", short: "Admin", Icon: IconShield }] as NavItem[],
+};
+
 const NAV = NAV_GROUPS.flatMap((g) => g.items);
 const MOBILE_NAV = ["/dashboard", "/invoices", "/payments", "/customers", "/reports"];
 
@@ -75,6 +84,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     [store]
   );
 
+  const groups = store.isPlatformAdmin ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS;
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   const mobileItems = NAV.filter((n) => MOBILE_NAV.includes(n.href));
 
@@ -87,7 +97,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-6">
-          {NAV_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.heading}>
               <p className="px-3 pb-2 text-2xs text-bottle-200/50">{group.heading}</p>
               <div className="space-y-0.5">
@@ -190,7 +200,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-6">
-              {NAV_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <div key={group.heading}>
                   <p className="px-3 pb-2 text-2xs text-bottle-200/50">{group.heading}</p>
                   <div className="space-y-0.5">

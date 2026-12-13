@@ -93,6 +93,13 @@ export default function RegisterPage() {
               : "GSTIN and PAN are optional — you can add them later in Settings."}
           </p>
 
+          {step === 1 && (
+            <p className="mt-3 rounded-lg bg-bottle-50 border border-bottle-100 px-3 py-2 text-[0.8125rem] text-bottle-700">
+              <strong>Free trial:</strong> create up to 25 invoices at no cost. No card needed. Anyone can register; there is
+              no waiting for approval.
+            </p>
+          )}
+
           <form onSubmit={submit} className="mt-5 space-y-4">
             {step === 1 ? (
               <>

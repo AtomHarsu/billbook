@@ -32,6 +32,40 @@ export function printPage() {
   window.print();
 }
 
+/** Saves a Blob (such as a PDF) to the device. */
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export type ShareOutcome = "shared" | "cancelled" | "unsupported";
+
+/**
+ * Hands the PDF file itself to the phone's share sheet, so WhatsApp, Gmail and
+ * the rest receive a real attachment. Where the browser can't share files
+ * (most desktop browsers), the result is "unsupported" and the caller falls back.
+ */
+export async function sharePdfFile(blob: Blob, filename: string, title: string, text?: string): Promise<ShareOutcome> {
+  const file = new File([blob], filename, { type: "application/pdf" });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (typeof nav.share !== "function" || typeof nav.canShare !== "function" || !nav.canShare({ files: [file] })) {
+    return "unsupported";
+  }
+  try {
+    await nav.share({ files: [file], title, text });
+    return "shared";
+  } catch (e) {
+    if ((e as { name?: string }).name === "AbortError") return "cancelled";
+    return "unsupported";
+  }
+}
+
 /** Opens WhatsApp with a pre-filled message. Works on mobile and desktop web. */
 export function shareOnWhatsApp(mobile: string, message: string) {
   const digits = (mobile || "").replace(/\D/g, "");

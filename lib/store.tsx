@@ -23,12 +23,15 @@ import React, {
 import type {
   AuditEntry,
   Bill,
+  BillItem,
   Business,
   Customer,
   Invoice,
   Payment,
+  Product,
   ReminderSettings,
   Role,
+  StockAdjustment,
   User,
   Vendor,
 } from "./types";
@@ -48,7 +51,11 @@ interface State {
   payments: Payment[];
   reminders: ReminderSettings;
   audit: AuditEntry[];
+  products: Product[];
+  stockAdjustments: StockAdjustment[];
   sessionUserId: string | null;
+  /** True for the people who run BillBook itself (see migration 002). */
+  isPlatformAdmin: boolean;
   dismissedNotifications: string[];
 }
 
@@ -91,7 +98,10 @@ function emptyState(): State {
     payments: [],
     reminders: DEFAULT_REMINDERS,
     audit: [],
+    products: [],
+    stockAdjustments: [],
     sessionUserId: null,
+    isPlatformAdmin: false,
     dismissedNotifications: [],
   };
 }
@@ -119,6 +129,30 @@ export interface NewBillInput {
   taxable_amount: number;
   gst_rate: number;
   attachment_name?: string;
+  /** Stock received on this bill; only lines linked to a product change stock. */
+  items?: BillItem[];
+}
+
+export interface NewProductInput {
+  id?: string;
+  name: string;
+  sku?: string;
+  hsn?: string;
+  unit: string;
+  sale_rate: number;
+  purchase_rate: number;
+  gst_rate: number;
+  opening_stock: number;
+  reorder_level: number;
+}
+
+export interface InvoiceQuota {
+  /** Invoices created so far, drafts and cancelled included. */
+  used: number;
+  /** null = unlimited */
+  limit: number | null;
+  remaining: number | null;
+  reached: boolean;
 }
 
 export interface NewPaymentInput {
@@ -172,8 +206,15 @@ interface Ctx extends State {
   updateBusiness: (patch: Partial<Business>) => void;
   updateReminders: (patch: Partial<ReminderSettings>) => void;
 
-  saveUser: (u: Omit<User, "business_id" | "id"> & { id?: string }) => void;
-  removeUser: (id: string) => void;
+  saveUser: (u: Omit<User, "business_id" | "id"> & { id?: string }) => Result;
+  removeUser: (id: string) => Result;
+
+  /** Free-trial allowance for this business. */
+  invoiceQuota: InvoiceQuota;
+
+  saveProduct: (p: NewProductInput) => Product;
+  setProductActive: (id: string, active: boolean) => void;
+  adjustStock: (input: { product_id: string; qty: number; reason?: string; adj_date?: string }) => void;
 
   saveCustomer: (c: Partial<Customer> & { name: string; mobile: string; state: string; id?: string }) => Customer;
   setCustomerActive: (id: string, active: boolean) => void;
@@ -236,10 +277,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* ignore */
     }
+    const platformAdmin = await db.isPlatformAdmin();
     update(() => ({
       ...book,
       reminders: book.reminders ?? DEFAULT_REMINDERS,
       sessionUserId: profile.id,
+      isPlatformAdmin: platformAdmin,
       dismissedNotifications: dismissed,
     }));
     return profile;
@@ -475,10 +518,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [audit, enqueue, update]
   );
 
+  /** Would this change leave the business with no active admin? */
+  const leavesNoAdmin = (users: User[], id: string, role: Role, active: boolean) =>
+    !users.some((u) => u.id !== id && u.role === "admin" && u.active) && !(role === "admin" && active);
+
   const saveUser: Ctx["saveUser"] = useCallback(
     (u) => {
       const prev = stateRef.current;
       const existing = u.id ? prev.users.find((x) => x.id === u.id) : undefined;
+      if (existing && existing.role === "admin" && existing.active && leavesNoAdmin(prev.users, existing.id, u.role, u.active)) {
+        return {
+          ok: false,
+          error: "This is the only admin. Make another person an admin first, then change this role.",
+        };
+      }
       const record: User = existing
         ? { ...existing, ...u, id: existing.id, business_id: prev.business.id }
         : { ...u, id: newId(), business_id: prev.business.id };
@@ -488,6 +541,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         audit: audit(p, existing ? "Updated user" : "Added user", u.name, `Role: ${u.role}`),
       }));
       enqueue(() => (existing ? db.updateUserRow(record) : db.insertUser(record)));
+      return { ok: true };
     },
     [audit, enqueue, update]
   );
@@ -495,7 +549,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const removeUser: Ctx["removeUser"] = useCallback(
     (id) => {
       const user = stateRef.current.users.find((u) => u.id === id);
-      if (!user) return;
+      if (!user) return { ok: false, error: "User not found." };
+      if (user.role === "admin" && user.active && leavesNoAdmin(stateRef.current.users, id, user.role, false)) {
+        return { ok: false, error: "This is the only admin. Make another person an admin first." };
+      }
       const record = { ...user, active: false };
       update((p) => ({
         ...p,
@@ -503,6 +560,91 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         audit: audit(p, "Deactivated user", user.name),
       }));
       enqueue(() => db.updateUserRow(record));
+      return { ok: true };
+    },
+    [audit, enqueue, update]
+  );
+
+  /* ------------------------------ free-trial limit ------------------------------ */
+
+  const invoiceQuota = useMemo<InvoiceQuota>(() => {
+    const limit = state.business.invoice_limit ?? null;
+    const used = state.invoices.length;
+    return {
+      used,
+      limit,
+      remaining: limit === null ? null : Math.max(limit - used, 0),
+      reached: limit !== null && used >= limit,
+    };
+  }, [state.business.invoice_limit, state.invoices.length]);
+
+  /* -------------------------------- inventory -------------------------------- */
+
+  const saveProduct: Ctx["saveProduct"] = useCallback(
+    (input) => {
+      const prev = stateRef.current;
+      const existing = input.id ? prev.products.find((x) => x.id === input.id) : undefined;
+      const saved: Product = {
+        id: existing?.id ?? newId(),
+        business_id: prev.business.id,
+        name: input.name.trim(),
+        sku: input.sku?.trim() || undefined,
+        hsn: input.hsn?.trim() || undefined,
+        unit: input.unit,
+        sale_rate: r2(input.sale_rate),
+        purchase_rate: r2(input.purchase_rate),
+        gst_rate: input.gst_rate,
+        opening_stock: input.opening_stock,
+        reorder_level: input.reorder_level,
+        active: existing?.active ?? true,
+        created_at: existing?.created_at ?? new Date().toISOString(),
+      };
+      update((p) => ({
+        ...p,
+        products: existing ? p.products.map((x) => (x.id === saved.id ? saved : x)) : [...p.products, saved],
+        audit: audit(p, existing ? "Updated product" : "Added product", saved.name),
+      }));
+      enqueue(() => db.upsertProduct(saved));
+      return saved;
+    },
+    [audit, enqueue, update]
+  );
+
+  const setProductActive: Ctx["setProductActive"] = useCallback(
+    (id, active) => {
+      const existing = stateRef.current.products.find((x) => x.id === id);
+      if (!existing) return;
+      const next = { ...existing, active };
+      update((p) => ({
+        ...p,
+        products: p.products.map((x) => (x.id === id ? next : x)),
+        audit: audit(p, active ? "Reactivated product" : "Deactivated product", existing.name),
+      }));
+      enqueue(() => db.upsertProduct(next));
+    },
+    [audit, enqueue, update]
+  );
+
+  const adjustStock: Ctx["adjustStock"] = useCallback(
+    (input) => {
+      const prev = stateRef.current;
+      const product = prev.products.find((x) => x.id === input.product_id);
+      if (!product || !input.qty) return;
+      const entry: StockAdjustment = {
+        id: newId(),
+        business_id: prev.business.id,
+        product_id: input.product_id,
+        adj_date: input.adj_date ?? today(),
+        qty: input.qty,
+        reason: input.reason?.trim() || undefined,
+        created_at: new Date().toISOString(),
+      };
+      update((p) => ({
+        ...p,
+        stockAdjustments: [entry, ...p.stockAdjustments],
+        audit: audit(p, "Adjusted stock", product.name, `${input.qty > 0 ? "+" : ""}${input.qty} ${product.unit}`),
+      }));
+      enqueue(() => db.insertStockAdjustment(entry, prev.sessionUserId ?? undefined));
     },
     [audit, enqueue, update]
   );
@@ -737,6 +879,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         gst_amount: t.gst_amount,
         total_amount: t.total_amount,
         attachment_name: file ? file.name : undefined,
+        items: (input.items ?? []).map((it) => ({ ...it, id: it.id || newId() })),
         status: "unpaid",
         created_at: new Date().toISOString(),
       };
@@ -778,6 +921,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         total_amount: t.total_amount,
         attachment_name: file ? file.name : input.attachment_name,
         attachment_path: input.attachment_name ? existing.attachment_path : undefined,
+        items: (input.items ?? existing.items ?? []).map((it) => ({ ...it, id: it.id || newId() })),
       };
       update((p) => ({
         ...p,
@@ -918,6 +1062,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateReminders,
     saveUser,
     removeUser,
+    invoiceQuota,
+    saveProduct,
+    setProductActive,
+    adjustStock,
     saveCustomer,
     setCustomerActive,
     saveVendor,

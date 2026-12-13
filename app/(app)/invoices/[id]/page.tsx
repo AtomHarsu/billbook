@@ -6,7 +6,8 @@ import { useParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { invoiceStatus, invoiceTotals, itemAmounts, paidAgainst } from "@/lib/calc";
 import { amountInWords, fmtDate, fmtDateTime, inr, num } from "@/lib/format";
-import { printPage, shareByEmail, shareOnWhatsApp } from "@/lib/export";
+import { downloadBlob, printPage, shareByEmail, shareOnWhatsApp, sharePdfFile } from "@/lib/export";
+import { buildInvoicePdf } from "@/lib/invoicePdf";
 import {
   Card,
   ConfirmDialog,
@@ -20,7 +21,7 @@ import {
   Th,
   useToast,
 } from "@/components/ui";
-import { IconArrowLeft, IconCheck, IconEdit, IconPrint, IconWallet, IconWhatsApp } from "@/components/icons";
+import { IconArrowLeft, IconCheck, IconDownload, IconEdit, IconPrint, IconShare, IconWallet, IconWhatsApp } from "@/components/icons";
 
 export default function InvoiceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ export default function InvoiceDetailPage() {
   const { business } = store;
   const { toast, toastNode } = useToast();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState<null | "download" | "share" | "whatsapp">(null);
 
   const invoice = store.invoices.find((i) => i.id === params.id);
   const customer = store.customers.find((c) => c.id === invoice?.customer_id);
@@ -71,6 +73,61 @@ export default function InvoiceDetailPage() {
     (balance > 0.01 && paid > 0 ? `Balance payable: ${inr(balance)}\n` : "") +
     `\n${business.business_name}\n${business.mobile}`;
 
+  /** The invoice as a real PDF file. */
+  async function makePdf() {
+    return buildInvoicePdf({ business, invoice: invoice!, customer, paid, cancelled: status === "cancelled" });
+  }
+
+  async function downloadPdf() {
+    setPdfBusy("download");
+    try {
+      const pdf = await makePdf();
+      downloadBlob(pdf.blob, pdf.filename);
+      toast("PDF downloaded");
+    } catch {
+      toast("The PDF couldn't be created. Try again.");
+    }
+    setPdfBusy(null);
+  }
+
+  /** Share sheet with the PDF attached; on desktop the file is downloaded instead. */
+  async function sharePdf() {
+    setPdfBusy("share");
+    try {
+      const pdf = await makePdf();
+      const outcome = await sharePdfFile(pdf.blob, pdf.filename, `Invoice ${invoice!.invoice_no}`, shareText);
+      if (outcome === "unsupported") {
+        downloadBlob(pdf.blob, pdf.filename);
+        toast("PDF downloaded. Attach it to your message to share it.");
+      }
+    } catch {
+      toast("The PDF couldn't be created. Try again.");
+    }
+    setPdfBusy(null);
+  }
+
+  /**
+   * WhatsApp can't be handed a file by a web link, so: on a phone the share
+   * sheet attaches the real PDF; on a computer the PDF is saved and the chat
+   * opens with the message, ready for the file to be dropped in.
+   */
+  async function whatsappPdf() {
+    if (!customer?.mobile) return;
+    setPdfBusy("whatsapp");
+    try {
+      const pdf = await makePdf();
+      const outcome = await sharePdfFile(pdf.blob, pdf.filename, `Invoice ${invoice!.invoice_no}`, shareText);
+      if (outcome === "unsupported") {
+        downloadBlob(pdf.blob, pdf.filename);
+        shareOnWhatsApp(customer.mobile, shareText);
+        toast("PDF saved. Attach it in the WhatsApp chat that just opened.");
+      }
+    } catch {
+      toast("The PDF couldn't be created. Try again.");
+    }
+    setPdfBusy(null);
+  }
+
   return (
     <>
       {/* ----------------------------- action bar ----------------------------- */}
@@ -90,11 +147,19 @@ export default function InvoiceDetailPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             {customer?.mobile && (
-              <button className="btn btn-secondary btn-sm" onClick={() => shareOnWhatsApp(customer.mobile, shareText)}>
+              <button className="btn btn-secondary btn-sm" disabled={pdfBusy !== null} onClick={whatsappPdf}>
                 <IconWhatsApp className="w-4 h-4" />
-                WhatsApp
+                {pdfBusy === "whatsapp" ? "Preparing…" : "WhatsApp"}
               </button>
             )}
+            <button className="btn btn-secondary btn-sm" disabled={pdfBusy !== null} onClick={sharePdf}>
+              <IconShare className="w-4 h-4" />
+              {pdfBusy === "share" ? "Preparing…" : "Share PDF"}
+            </button>
+            <button className="btn btn-secondary btn-sm" disabled={pdfBusy !== null} onClick={downloadPdf}>
+              <IconDownload className="w-4 h-4" />
+              {pdfBusy === "download" ? "Preparing…" : "Download PDF"}
+            </button>
             {customer?.email && (
               <button
                 className="btn btn-secondary btn-sm"
@@ -368,7 +433,12 @@ export default function InvoiceDetailPage() {
               {invoice.notes && <p className="font-serif text-xs text-ink-soft italic">{invoice.notes}</p>}
             </div>
             <div className="sm:text-right flex flex-col sm:items-end justify-end">
-              <div className="h-14" />
+              <div className="h-14 flex items-end sm:justify-center w-48">
+                {business.signature_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={business.signature_url} alt="Authorised signature" className="max-h-14 max-w-full object-contain" />
+                )}
+              </div>
               <p className="text-xs text-ink border-t border-rule-strong pt-2 w-48 sm:text-center">
                 For {business.business_name}
               </p>

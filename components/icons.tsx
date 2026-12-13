@@ -94,3 +94,16 @@ export const IconEye = (p: P) => (
 export const IconEyeOff = (p: P) => (
   <Svg {...p}><path d="M4 4l16 16" /><path d="M10.6 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.8M6.5 7.2A16 16 0 0 0 2.5 12S6 18.5 12 18.5c1.4 0 2.6-.3 3.7-.8" /><path d="M9.9 9.9a2.8 2.8 0 0 0 4 4" /></Svg>
 );
+
+export const IconShare = (p: P) => (
+  <Svg {...p}><circle cx="6" cy="12" r="2.4" /><circle cx="17.5" cy="6" r="2.4" /><circle cx="17.5" cy="18" r="2.4" /><path d="M8.2 10.9l7.1-3.7M8.2 13.1l7.1 3.7" /></Svg>
+);
+export const IconBox = (p: P) => (
+  <Svg {...p}><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z" /><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" /></Svg>
+);
+export const IconCamera = (p: P) => (
+  <Svg {...p}><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.4" /></Svg>
+);
+export const IconShield = (p: P) => (
+  <Svg {...p}><path d="M12 3 5 6v5.5c0 4.2 2.8 7.4 7 9.5 4.2-2.1 7-5.3 7-9.5V6l-7-3Z" /><path d="M9 12l2.2 2.2L15.5 10" /></Svg>
+);

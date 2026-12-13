@@ -16,6 +16,10 @@ export interface Business {
   gstin?: string;
   pan?: string;
   logo_url?: string;
+  /** Image of the authorised signatory's signature, printed on invoices. */
+  signature_url?: string | null;
+  /** How many invoices this account may create in total. null / undefined = unlimited. */
+  invoice_limit?: number | null;
   state: string;
   country: string;
   fy_start: string; // ISO date, e.g. 2026-04-01
@@ -85,6 +89,8 @@ export type InvoiceStatus =
 
 export interface InvoiceItem {
   id: UUID;
+  /** Set when the line was picked from the inventory; drives stock on hand. */
+  product_id?: UUID;
   description: string;
   hsn?: string;
   qty: number;
@@ -138,9 +144,18 @@ export interface Bill {
   total_amount: number;
   attachment_path?: string;
   attachment_name?: string;
+  /** Stock received on this bill (only lines linked to a product change stock). */
+  items?: BillItem[];
   status: BillStatus;
   cancelled_reason?: string;
   created_at: string;
+}
+
+export interface BillItem {
+  id: UUID;
+  product_id?: UUID;
+  description: string;
+  qty: number;
 }
 
 export type PaymentMode = "cash" | "upi" | "bank" | "cheque" | "other";
@@ -195,4 +210,33 @@ export interface LedgerRow {
   debit: number;
   credit: number;
   balance: number;
+}
+
+/* -------------------------------- inventory -------------------------------- */
+
+export interface Product {
+  id: UUID;
+  business_id: UUID;
+  name: string;
+  sku?: string;
+  hsn?: string;
+  unit: string;
+  sale_rate: number;
+  purchase_rate: number;
+  gst_rate: number;
+  opening_stock: number;
+  reorder_level: number;
+  active: boolean;
+  created_at: string;
+}
+
+/** A manual stock correction: positive adds stock, negative removes it. */
+export interface StockAdjustment {
+  id: UUID;
+  business_id: UUID;
+  product_id: UUID;
+  adj_date: string;
+  qty: number;
+  reason?: string;
+  created_at: string;
 }

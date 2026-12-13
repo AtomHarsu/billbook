@@ -22,6 +22,7 @@ import {
   Th,
 } from "@/components/ui";
 import { IconChevron, IconDownload, IconPlus } from "@/components/icons";
+import TrialBanner from "@/components/TrialBanner";
 import type { InvoiceStatus } from "@/lib/types";
 
 const STATUS_FILTERS: { id: InvoiceStatus | "all" | "open"; label: string }[] = [
@@ -128,6 +129,8 @@ export default function InvoicesPage() {
           </>
         }
       />
+
+      <TrialBanner className="mb-5" />
 
       <StatStrip
         className="mb-5"

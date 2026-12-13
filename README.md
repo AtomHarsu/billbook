@@ -179,3 +179,28 @@ change. `lib/types.ts` is the contract to port first.
 Phase 2 items from the spec (inventory, quotations, orders, expenses, cash & bank
 book, GST returns, TDS, recurring invoices, payment gateway, multi-branch) are
 untouched by design — the schema leaves room for each.
+
+
+---
+
+## Update: Dec 2026 enhancements
+
+Run `supabase/migrations/002_enhancements.sql` in the Supabase SQL editor (after `schema.sql`). It is safe to run twice.
+
+| Change | Where |
+|---|---|
+| **Logo upload fixed.** Storage was missing a SELECT policy, which upsert needs. | migration 002, `lib/supabase/queries.ts` |
+| **Admin lock-out fixed.** The last admin can no longer be demoted or deactivated (UI and database). Businesses already locked out are repaired by the migration. | `protect_last_admin` trigger, Settings → Users |
+| **Real PDF invoices.** Download PDF, Share PDF and WhatsApp now send an actual PDF file. On phones the share sheet attaches it; on computers it is downloaded and WhatsApp opens with the message. | `lib/invoicePdf.ts`, `lib/export.ts` |
+| **Digital signature** uploaded in Settings → Business profile; prints on invoices and PDFs. | `businesses.signature_url` |
+| **Inventory** with stock on hand, low-stock alerts, adjustments and stock history. Pick products on invoices; record stock received on purchase bills. | `/inventory`, `lib/inventory.ts` |
+| **Scan a purchase bill.** Photo or PDF in, bill form filled out. Needs `ANTHROPIC_API_KEY` on the server. | `app/api/scan-bill/route.ts` |
+| **Free-trial limit.** New businesses may create 25 invoices; existing ones stay unlimited. The limit is changeable per business at `/admin`. Enforced in the database. | `businesses.invoice_limit`, `/admin` |
+
+### One-time setup after the migration
+
+1. Make yourself a platform administrator (SQL editor):
+   `insert into platform_admins (email) values ('you@example.com') on conflict do nothing;`
+   Sign in with that email and an **Administration** entry appears in the menu.
+2. Add `ANTHROPIC_API_KEY` to the Vercel environment variables to switch on bill scanning.
+3. Open sign-ups for everyone. In Supabase → Authentication, check that **Allow new users to sign up** is on. If "Confirm email" is on, Supabase's built-in mailer only sends a handful of emails per hour, which is why only 2-3 new accounts could get in. Either set up a custom SMTP provider (Authentication → SMTP Settings) or turn "Confirm email" off.

@@ -7,6 +7,8 @@ import { useStore, type NewInvoiceInput } from "@/lib/store";
 import { invoiceTotals, itemAmounts } from "@/lib/calc";
 import { addDays, fmtDate, inr, today } from "@/lib/format";
 import { GST_RATES } from "@/lib/constants";
+import { fmtQty, stockLevels } from "@/lib/inventory";
+import TrialBanner from "./TrialBanner";
 import type { Invoice, InvoiceItem } from "@/lib/types";
 import { Card, Field, PageHeader, Pill, Select, useToast } from "./ui";
 import { IconClose, IconPlus } from "./icons";
@@ -42,6 +44,50 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
   const [notes, setNotes] = useState(existing?.notes ?? store.business.default_notes ?? "");
   const [error, setError] = useState<string | null>(null);
 
+  const quota = store.invoiceQuota;
+  const blockedByLimit = !existing && quota.reached;
+
+  // Stock on hand per product, with this invoice's own quantity added back
+  // when editing, so the hint shows what is really available to it.
+  const stock = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of stockLevels({
+      products: store.products,
+      invoices: store.invoices,
+      bills: store.bills,
+      stockAdjustments: store.stockAdjustments,
+    })) {
+      map.set(l.product.id, l.onHand);
+    }
+    if (existing && existing.status !== "draft" && existing.status !== "cancelled") {
+      for (const it of existing.items) {
+        if (it.product_id) map.set(it.product_id, (map.get(it.product_id) ?? 0) + it.qty);
+      }
+    }
+    return map;
+  }, [store.products, store.invoices, store.bills, store.stockAdjustments, existing]);
+
+  const pickable = useMemo(
+    () => store.products.filter((p) => p.active || items.some((it) => it.product_id === p.id)),
+    [store.products, items]
+  );
+
+  function pickProduct(itemId: string, productId: string) {
+    const p = store.products.find((x) => x.id === productId);
+    if (!p) {
+      setItem(itemId, { product_id: undefined });
+      return;
+    }
+    setItem(itemId, {
+      product_id: p.id,
+      description: p.name,
+      hsn: p.hsn ?? "",
+      rate: p.sale_rate,
+      gst_rate: p.gst_rate,
+    });
+    setError(null);
+  }
+
   const customer = store.customers.find((c) => c.id === customerId);
   const isIgst = !!customer && customer.state !== store.business.state;
 
@@ -69,6 +115,10 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
   }
 
   function save(status: "draft" | "sent") {
+    if (blockedByLimit) {
+      setError(`Your free-trial limit of ${quota.limit} invoices is used up. Contact BillBook support to continue.`);
+      return;
+    }
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -109,6 +159,8 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
           )
         }
       />
+
+      {!existing && <TrialBanner className="mb-5" />}
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
@@ -192,6 +244,19 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
                     <div className="flex items-start gap-3">
                       <span className="mt-[34px] text-xs text-ink-faint shrink-0 w-3 text-right">{idx + 1}</span>
                       <div className="flex-1 min-w-0 space-y-3">
+                        {pickable.length > 0 && (
+                          <Field label="From inventory" hint={undefined}>
+                            <Select value={it.product_id ?? ""} onChange={(e) => pickProduct(it.id, e.target.value)}>
+                              <option value="">Not from inventory (type below)</option>
+                              {pickable.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                  {p.sku ? ` (${p.sku})` : ""} · {fmtQty(stock.get(p.id) ?? 0)} {p.unit} in stock
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                        )}
                         <div className="grid sm:grid-cols-[1fr,120px] gap-3">
                           <Field label="Item / service description" required>
                             <input
@@ -259,6 +324,13 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
                             </Select>
                           </Field>
                         </div>
+                        {it.product_id && (stock.get(it.product_id) ?? 0) < it.qty && (
+                          <p className="text-xs text-signal-ochre">
+                            Only {fmtQty(Math.max(stock.get(it.product_id) ?? 0, 0))}{" "}
+                            {store.products.find((p) => p.id === it.product_id)?.unit} in stock. You can still save this
+                            invoice; stock will show as short until more is received.
+                          </p>
+                        )}
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink-muted pt-1">
                           <span>Taxable: <strong className="text-ink-soft">{inr(a.taxable)}</strong></span>
                           <span>GST: <strong className="text-ink-soft">{inr(a.tax)}</strong></span>
@@ -352,11 +424,11 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
             )}
 
             <div className="mt-4 space-y-2">
-              <button className="btn btn-primary w-full" onClick={() => save("sent")}>
+              <button className="btn btn-primary w-full" disabled={blockedByLimit} onClick={() => save("sent")}>
                 {existing ? "Save invoice" : "Create invoice"}
               </button>
               {(!existing || existing.status === "draft") && (
-                <button className="btn btn-secondary w-full" onClick={() => save("draft")}>
+                <button className="btn btn-secondary w-full" disabled={blockedByLimit} onClick={() => save("draft")}>
                   Save as draft
                 </button>
               )}
