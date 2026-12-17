@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useStore } from "@/lib/store";
+import DeleteRecord from "@/components/DeleteRecord";
 import { invoiceStatus, invoiceTotals, itemAmounts, paidAgainst } from "@/lib/calc";
 import { amountInWords, fmtDate, fmtDateTime, inr, num } from "@/lib/format";
 import { downloadBlob, printPage, shareByEmail, shareOnWhatsApp, sharePdfFile } from "@/lib/export";
@@ -511,6 +512,8 @@ export default function InvoiceDetailPage() {
           </button>
         )}
       </div>
+
+      <DeleteRecord kind="invoice" id={invoice.id} name={invoice.invoice_no} redirect="/invoices" />
 
       <ConfirmDialog
         open={confirmCancel}

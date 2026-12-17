@@ -6,12 +6,12 @@ import { useStore } from "@/lib/store";
 import Shell from "@/components/Shell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { ready, currentUser } = useStore();
+  const { ready, currentUser, gate } = useStore();
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && !currentUser) router.replace("/login");
-  }, [ready, currentUser, router]);
+    if (ready && !currentUser) router.replace(gate ? "/pending" : "/login");
+  }, [ready, currentUser, gate, router]);
 
   if (!ready || !currentUser) {
     return (

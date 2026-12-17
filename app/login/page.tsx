@@ -14,7 +14,7 @@ const EXTRACT = [
 ];
 
 export default function LoginPage() {
-  const { login, currentUser, ready } = useStore();
+  const { login, currentUser, ready, gate } = useStore();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,7 +23,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (ready && currentUser) router.replace("/dashboard");
-  }, [ready, currentUser, router]);
+    else if (ready && gate) router.replace("/pending");
+  }, [ready, currentUser, gate, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

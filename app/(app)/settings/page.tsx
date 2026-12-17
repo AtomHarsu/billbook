@@ -745,7 +745,7 @@ function SecurityTab() {
     { label: "Separate book per business", state: "Row Level Security on every table: one business can never read another's data" },
     { label: "Role-based permissions", state: "Enforced in the app and in the database, so a viewer cannot write even through the API" },
     { label: "Audit trail of important changes", state: "See the Audit tab" },
-    { label: "No hard delete of financial records", state: "Invoices and bills are cancelled, never deleted; only an admin can remove a payment entry" },
+    { label: "Deleting financial records is admin-only", state: "Staff and accountants can only cancel; only an admin can permanently delete a record, and it is written to the audit trail" },
     { label: "Private file storage", state: "Bill attachments open only through short-lived links for your own business" },
     { label: "Secure communication", state: "All traffic to Supabase and this site uses HTTPS" },
   ];

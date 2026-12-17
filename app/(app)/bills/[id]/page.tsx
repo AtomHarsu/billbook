@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useStore } from "@/lib/store";
+import DeleteRecord from "@/components/DeleteRecord";
 import { billStatus, paidAgainst } from "@/lib/calc";
 import { daysBetween, fmtDate, fmtDateTime, inr, today } from "@/lib/format";
 import { printPage } from "@/lib/export";
@@ -248,6 +249,8 @@ export default function BillDetailPage() {
           </button>
         )}
       </div>
+
+      <DeleteRecord kind="bill" id={bill.id} name={bill.vendor_invoice_no} redirect="/bills" />
 
       <ConfirmDialog
         open={confirmCancel}

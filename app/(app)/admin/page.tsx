@@ -6,7 +6,10 @@ import { useStore } from "@/lib/store";
 import {
   adminListBusinesses,
   adminListUsers,
+  adminDeleteBusiness,
+  adminSetApproval,
   adminSetInvoiceLimit,
+  type ApprovalStatus,
   adminSetUserRole,
   explain,
   type AdminBusiness,
@@ -42,6 +45,7 @@ export default function AdminPage() {
   const [rows, setRows] = useState<AdminBusiness[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"all" | ApprovalStatus>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [usersFor, setUsersFor] = useState<AdminBusiness | null>(null);
@@ -65,9 +69,9 @@ export default function AdminPage() {
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (rows ?? []).filter(
-      (r) => !term || [r.business_name, r.owner_name, r.email, r.mobile].filter(Boolean).some((v) => String(v).toLowerCase().includes(term))
+      (r) => (tab === "all" || r.approval_status === tab) && (!term || [r.business_name, r.owner_name, r.email, r.mobile].filter(Boolean).some((v) => String(v).toLowerCase().includes(term)))
     );
-  }, [rows, q]);
+  }, [rows, q, tab]);
 
   if (!store.isPlatformAdmin) {
     return (
@@ -103,6 +107,47 @@ export default function AdminPage() {
     setBusyId(null);
   }
 
+  async function decide(r: AdminBusiness, status: ApprovalStatus) {
+    let note: string | undefined;
+    if (status === "rejected" || status === "suspended") {
+      const answer = window.prompt(`Reason shown to ${r.business_name} (optional):`, "");
+      if (answer === null) return;
+      note = answer;
+    }
+    setBusyId(r.id);
+    try {
+      await adminSetApproval(r.id, status, note);
+      setRows((all) =>
+        (all ?? []).map((x) => (x.id === r.id ? { ...x, approval_status: status, approval_note: note ?? null } : x))
+      );
+      toast(`${r.business_name}: ${status}`);
+    } catch (e) {
+      toast(explain(e));
+    }
+    setBusyId(null);
+  }
+
+  async function removeBusiness(r: AdminBusiness) {
+    const typed = window.prompt(
+      `This permanently deletes ${r.business_name} and ALL of its customers, invoices, bills, payments and users. Type the business name to confirm:`,
+      ""
+    );
+    if (typed === null) return;
+    if (typed.trim() !== r.business_name) {
+      toast("Name did not match. Nothing was deleted.");
+      return;
+    }
+    setBusyId(r.id);
+    try {
+      await adminDeleteBusiness(r.id);
+      setRows((all) => (all ?? []).filter((x) => x.id !== r.id));
+      toast(`${r.business_name} deleted`);
+    } catch (e) {
+      toast(explain(e));
+    }
+    setBusyId(null);
+  }
+
   async function openUsers(r: AdminBusiness) {
     setUsersFor(r);
     setUsers([]);
@@ -127,6 +172,7 @@ export default function AdminPage() {
   const totals = {
     businesses: rows?.length ?? 0,
     invoices: (rows ?? []).reduce((s, r) => s + r.invoice_count, 0),
+    pending: (rows ?? []).filter((r) => r.approval_status === "pending").length,
     atLimit: (rows ?? []).filter((r) => r.invoice_limit != null && r.invoice_count >= r.invoice_limit).length,
   };
 
@@ -140,6 +186,7 @@ export default function AdminPage() {
       <StatStrip
         className="mb-5"
         items={[
+          { label: "Awaiting approval", value: String(totals.pending), tone: totals.pending ? "warn" : "default" },
           { label: "Businesses", value: String(totals.businesses) },
           { label: "Invoices created", value: String(totals.invoices) },
           { label: "At their limit", value: String(totals.atLimit), tone: totals.atLimit ? "warn" : "default" },
@@ -148,9 +195,21 @@ export default function AdminPage() {
 
       {error && (
         <div className="mb-4 rounded-lg bg-signal-redsoft border border-signal-red/20 px-3 py-2 text-sm text-signal-red">
-          {error} If this is the first time, run migration 002 in Supabase.
+          {error} If this is the first time, run migrations 002 and 003 in Supabase.
         </div>
       )}
+
+      <div className="mb-3 flex flex-wrap gap-2">
+        {(["all", "pending", "approved", "rejected", "suspended"] as const).map((t) => (
+          <button
+            key={t}
+            className={`btn btn-sm ${tab === t ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setTab(t)}
+          >
+            {t === "all" ? "All" : t[0].toUpperCase() + t.slice(1)}
+          </button>
+        ))}
+      </div>
 
       <div className="mb-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search business, owner, email or mobile…" />
@@ -170,6 +229,7 @@ export default function AdminPage() {
                 <thead>
                   <tr>
                     <Th>Business</Th>
+                    <Th>Status</Th>
                     <Th>Signed up</Th>
                     <Th right>Users</Th>
                     <Th right>Invoices used</Th>
@@ -190,6 +250,28 @@ export default function AdminPage() {
                           <div className="text-xs text-ink-muted">
                             {r.owner_name}
                             {r.email ? ` · ${r.email}` : ""}
+                          </div>
+                        </Td>
+                        <Td>
+                          <Pill tone={r.approval_status === "approved" ? "green" : r.approval_status === "pending" ? "amber" : "red"}>
+                            {r.approval_status[0].toUpperCase() + r.approval_status.slice(1)}
+                          </Pill>
+                          <div className="mt-2 flex gap-1.5">
+                            {r.approval_status !== "approved" && (
+                              <button className="btn btn-primary btn-sm" disabled={busyId === r.id} onClick={() => void decide(r, "approved")}>
+                                Approve
+                              </button>
+                            )}
+                            {r.approval_status === "pending" && (
+                              <button className="btn btn-secondary btn-sm" disabled={busyId === r.id} onClick={() => void decide(r, "rejected")}>
+                                Reject
+                              </button>
+                            )}
+                            {r.approval_status === "approved" && (
+                              <button className="btn btn-secondary btn-sm" disabled={busyId === r.id} onClick={() => void decide(r, "suspended")}>
+                                Suspend
+                              </button>
+                            )}
                           </div>
                         </Td>
                         <Td className="whitespace-nowrap text-ink-muted">{fmtDate(r.created_at.slice(0, 10))}</Td>
@@ -224,9 +306,16 @@ export default function AdminPage() {
                           </div>
                         </Td>
                         <Td right>
-                          <button className="btn btn-secondary btn-sm" onClick={() => void openUsers(r)}>
-                            Users
-                          </button>
+                          <div className="flex justify-end gap-1.5">
+                            <button className="btn btn-secondary btn-sm" onClick={() => void openUsers(r)}>
+                              Users
+                            </button>
+                            {r.id !== store.business.id && (
+                              <button className="btn btn-danger btn-sm" disabled={busyId === r.id} onClick={() => void removeBusiness(r)}>
+                                Delete
+                              </button>
+                            )}
+                          </div>
                         </Td>
                       </tr>
                     );

@@ -186,6 +186,10 @@ type Result = { ok: boolean; error?: string };
 
 interface Ctx extends State {
   ready: boolean;
+  /** Set while the signed-in business is waiting for, or was refused, approval. */
+  gate: db.AccountStatus | null;
+  /** Ask again whether the business has been approved. */
+  recheckApproval: () => Promise<boolean>;
   currentUser: User | null;
   role: Role;
   allows: (p: Permission) => boolean;
@@ -235,6 +239,9 @@ interface Ctx extends State {
   createPayment: (input: NewPaymentInput) => Payment;
   deletePayment: (id: string, reason: string) => void;
 
+  /** Permanently delete a record and everything that hangs off it. Admins only. */
+  deleteRecord: (kind: "invoice" | "bill" | "customer" | "vendor" | "product", id: string) => void;
+
   dismissNotification: (key: string) => void;
 }
 
@@ -246,6 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(0);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [gate, setGate] = useState<db.AccountStatus | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pendingRef = useRef(0);
 
@@ -269,7 +277,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const loadBook = useCallback(async (): Promise<User | null> => {
     await db.claimInvite();
     const profile = await db.fetchProfile();
-    if (!profile) return null;
+    if (!profile) {
+      // Signed in, but the business isn't approved (yet): remember why.
+      const status = await db.fetchAccountStatus();
+      setGate(status && status.approval_status !== "approved" ? status : null);
+      return null;
+    }
+    setGate(null);
     const book = await db.fetchBook(profile.business_id);
     let dismissed: string[] = [];
     try {
@@ -383,6 +397,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await db.signIn(email.trim(), password);
         const profile = await loadBook();
         if (!profile) {
+          if ((await db.fetchAccountStatus())?.approval_status !== undefined) return { ok: true };
           await db.signOut();
           return {
             ok: false,
@@ -399,6 +414,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [loadBook]
   );
+
+  const recheckApproval: Ctx["recheckApproval"] = useCallback(async () => {
+    try {
+      return Boolean(await loadBook());
+    } catch {
+      return false;
+    }
+  }, [loadBook]);
 
   const joinTeam: Ctx["joinTeam"] = useCallback(
     async (email, password) => {
@@ -428,6 +451,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       await db.signOut();
     } finally {
+      setGate(null);
       update(() => emptyState());
     }
   }, [update]);
@@ -453,7 +477,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             error: "Check your inbox to confirm your email address, then sign in.",
           };
         }
-        if (await db.fetchProfile()) {
+        if ((await db.fetchProfile()) || (await db.fetchAccountStatus())) {
           await loadBook();
           return { ok: true };
         }
@@ -471,7 +495,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           address: input.address?.trim(),
         });
         const profile = await loadBook();
-        if (!profile) return { ok: false, error: "Account created, but the business could not be loaded. Try signing in." };
+        if (!profile && !(await db.fetchAccountStatus()))
+          return { ok: false, error: "Account created, but the business could not be loaded. Try signing in." };
         return { ok: true };
       } catch (e) {
         const msg = (e as { message?: string }).message ?? "";
@@ -1031,6 +1056,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [audit, enqueue, update]
   );
 
+  const deleteRecord: Ctx["deleteRecord"] = useCallback(
+    (kind, id) => {
+      let label = "";
+      update((p) => {
+        const dropAllocs = (pay: Payment, gone: (a: Payment["allocations"][number]) => boolean) => ({
+          ...pay,
+          allocations: pay.allocations.filter((a) => !gone(a)),
+        });
+        if (kind === "invoice") {
+          label = p.invoices.find((x) => x.id === id)?.invoice_no ?? "";
+          return {
+            ...p,
+            invoices: p.invoices.filter((x) => x.id !== id),
+            payments: p.payments.map((pay) => dropAllocs(pay, (a) => a.target_id === id)),
+          };
+        }
+        if (kind === "bill") {
+          label = p.bills.find((x) => x.id === id)?.vendor_invoice_no ?? "";
+          return {
+            ...p,
+            bills: p.bills.filter((x) => x.id !== id),
+            payments: p.payments.map((pay) => dropAllocs(pay, (a) => a.target_id === id)),
+          };
+        }
+        if (kind === "customer") {
+          label = p.customers.find((x) => x.id === id)?.name ?? "";
+          return {
+            ...p,
+            customers: p.customers.filter((x) => x.id !== id),
+            invoices: p.invoices.filter((x) => x.customer_id !== id),
+            payments: p.payments.filter((x) => !(x.direction === "in" && x.party_id === id)),
+          };
+        }
+        if (kind === "vendor") {
+          label = p.vendors.find((x) => x.id === id)?.name ?? "";
+          return {
+            ...p,
+            vendors: p.vendors.filter((x) => x.id !== id),
+            bills: p.bills.filter((x) => x.vendor_id !== id),
+            payments: p.payments.filter((x) => !(x.direction === "out" && x.party_id === id)),
+          };
+        }
+        label = p.products.find((x) => x.id === id)?.name ?? "";
+        return {
+          ...p,
+          products: p.products.filter((x) => x.id !== id),
+          stockAdjustments: p.stockAdjustments.filter((x) => x.product_id !== id),
+        };
+      });
+      update((p) => ({ ...p, audit: audit(p, `Deleted ${kind}`, label || id) }));
+      enqueue(() => db.deleteRecord(kind, id));
+    },
+    [audit, enqueue, update]
+  );
+
   const dismissNotification: Ctx["dismissNotification"] = useCallback(
     (key) => {
       const next = update((p) => ({ ...p, dismissedNotifications: [...p.dismissedNotifications, key] }));
@@ -1046,6 +1126,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value: Ctx = {
     ...state,
     ready,
+    gate,
+    recheckApproval,
     currentUser,
     role,
     allows,
@@ -1081,6 +1163,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     nextVoucherNo,
     createPayment,
     deletePayment,
+    deleteRecord,
     dismissNotification,
   };
 

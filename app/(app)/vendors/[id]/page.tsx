@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
+import DeleteRecord from "@/components/DeleteRecord";
 import { openBills, vendorLedger, vendorSummary } from "@/lib/selectors";
 import { billStatus, paidAgainst } from "@/lib/calc";
 import { fmtDate, inr } from "@/lib/format";
@@ -327,6 +328,8 @@ export default function VendorDetailPage() {
           </button>
         </div>
       )}
+
+      <DeleteRecord kind="vendor" id={vendor.id} name={vendor.name} redirect="/vendors" />
 
       <PartyForm
         open={formOpen}

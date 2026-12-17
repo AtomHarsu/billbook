@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
+import DeleteRecord from "@/components/DeleteRecord";
 import { customerLedger, customerSummary, openInvoices } from "@/lib/selectors";
 import { invoiceStatus, paidAgainst, unallocatedAmount } from "@/lib/calc";
 import { fmtDate, inr } from "@/lib/format";
@@ -367,6 +368,8 @@ export default function CustomerDetailPage() {
           </button>
         </div>
       )}
+
+      <DeleteRecord kind="customer" id={customer.id} name={customer.name} redirect="/customers" />
 
       <PartyForm
         open={formOpen}

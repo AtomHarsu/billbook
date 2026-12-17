@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { fmtQty, movementsFor, stockLevels } from "@/lib/inventory";
 import { fmtDate, inr } from "@/lib/format";
+import DeleteRecord from "@/components/DeleteRecord";
 import {
   Card,
   EmptyState,
@@ -127,6 +128,8 @@ export default function ProductPage() {
           </div>
         )}
       </Card>
+
+      <DeleteRecord kind="product" id={product.id} name={product.name} redirect="/inventory" />
     </>
   );
 }

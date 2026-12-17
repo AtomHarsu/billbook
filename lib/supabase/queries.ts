@@ -135,13 +135,31 @@ export async function fetchProfile(): Promise<User | null> {
   if (!auth.user) return null;
   const { data, error } = await sb
     .from("business_users")
-    .select("id, business_id, name, email, mobile, role, active")
+    .select("id, business_id, name, email, mobile, role, active, created_at")
     .eq("auth_user_id", auth.user.id)
-    .eq("active", true)
-    .limit(1)
-    .maybeSingle();
+    .eq("active", true);
   if (error) throw error;
-  return data ? (clean(data) as User) : null;
+  if (!data || data.length === 0) return null;
+  // A login can belong to several businesses. Take the one used last, else the
+  // one where this person has the most access, else the oldest.
+  let preferred: string | null = null;
+  try {
+    preferred = localStorage.getItem("billbook.business");
+  } catch {
+    /* ignore */
+  }
+  const rank: Record<string, number> = { admin: 0, accountant: 1, staff: 2, viewer: 3 };
+  const pick =
+    data.find((r) => r.business_id === preferred) ??
+    [...data].sort((a, b) => (rank[a.role] ?? 9) - (rank[b.role] ?? 9) || a.created_at.localeCompare(b.created_at))[0];
+  try {
+    localStorage.setItem("billbook.business", pick.business_id);
+  } catch {
+    /* ignore */
+  }
+  const { created_at: _c, ...profile } = pick;
+  void _c;
+  return clean(profile) as User;
 }
 
 /* ------------------------------- the book ------------------------------- */
@@ -381,6 +399,18 @@ export async function insertPayment(p: Payment, takeNumber: boolean, createdBy?:
   return voucher_no;
 }
 
+/** Permanent delete (admins and platform admins only; enforced in migration 004). */
+export async function deleteRecord(
+  kind: "invoice" | "bill" | "customer" | "vendor" | "product",
+  id: string
+) {
+  must(await getSupabase().rpc(`delete_${kind}`, { p_id: id }));
+}
+
+export async function adminDeleteBusiness(businessId: string) {
+  must(await getSupabase().rpc("admin_delete_business", { p_business: businessId }));
+}
+
 export async function removePayment(id: string) {
   must(await getSupabase().from("payments").delete().eq("id", id));
 }
@@ -455,6 +485,30 @@ export interface AdminBusiness {
   invoice_limit?: number | null;
   invoice_count: number;
   user_count: number;
+  approval_status: ApprovalStatus;
+  approval_note?: string | null;
+  gstin?: string | null;
+  state?: string | null;
+}
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
+
+export interface AccountStatus {
+  business_id: string;
+  business_name: string;
+  approval_status: ApprovalStatus;
+  approval_note?: string | null;
+}
+
+/** The signed-in person's business and whether it has been approved yet. Null if migration 003 isn't applied. */
+export async function fetchAccountStatus(): Promise<AccountStatus | null> {
+  const { data, error } = await getSupabase().rpc("my_account_status");
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  return clean(data[0]) as AccountStatus;
+}
+
+export async function adminSetApproval(businessId: string, status: ApprovalStatus, note?: string) {
+  must(await getSupabase().rpc("admin_set_approval", { p_business: businessId, p_status: status, p_note: note ?? null }));
 }
 
 export interface AdminUser {
