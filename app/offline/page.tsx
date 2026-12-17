@@ -1,4 +1,4 @@
-export const metadata = { title: "You're offline — BillBook" };
+export const metadata = { title: "You're offline — Nvoice" };
 
 export default function OfflinePage() {
   return (
@@ -9,7 +9,7 @@ export default function OfflinePage() {
         </div>
         <h1 className="font-serif text-xl text-ink">You&apos;re offline</h1>
         <p className="mt-2 text-sm text-ink-soft">
-          BillBook needs an internet connection to show and save your invoices, so nothing is lost or out of date. Check
+          Nvoice needs an internet connection to show and save your invoices, so nothing is lost or out of date. Check
           your connection and try again.
         </p>
         <a href="/" className="btn btn-primary mt-5 inline-flex">

@@ -1,5 +1,6 @@
 "use client";
 
+import RowActions from "@/components/RowActions";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
@@ -229,6 +230,7 @@ export default function InvoicesPage() {
                     <Th right>Received</Th>
                     <Th right>Balance</Th>
                     <Th>Status</Th>
+                    <Th right>Actions</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -254,6 +256,9 @@ export default function InvoicesPage() {
                       <Td right><Money value={r.paid} tone="good" dash /></Td>
                       <Td right><Money value={r.balance} bold dash /></Td>
                       <Td><StatusBadge status={r.status} /></Td>
+                      <Td right>
+                        <RowActions kind="invoice" id={r.inv.id} name={r.inv.invoice_no} editHref={`/invoices/${r.inv.id}/edit`} canEdit={store.allows("invoice.edit") && r.status !== "cancelled"} />
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -263,6 +268,7 @@ export default function InvoicesPage() {
                     <Td right><Money value={totals.amount} bold /></Td>
                     <Td right><Money value={totals.received} bold /></Td>
                     <Td right><Money value={totals.balance} bold /></Td>
+                    <Td />
                     <Td />
                   </tr>
                 </tfoot>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { Field, PasswordInput } from "@/components/ui";
+import { Wordmark } from "@/components/Logo";
 
 /* A ledger extract says what the product does faster than a feature list. */
 const EXTRACT = [
@@ -44,7 +45,7 @@ export default function LoginPage() {
       {/* ------------------------------ statement ------------------------------ */}
       <div className="lg:w-[52%] bg-bottle-900 text-white px-6 py-12 lg:px-16 lg:py-16 lg:flex lg:flex-col lg:justify-between">
         <div className="max-w-md mx-auto lg:mx-0 w-full">
-          <p className="font-serif text-lg">BillBook</p>
+          <span className="inline-block rounded-xl bg-white px-4 py-2.5"><Wordmark className="h-9" /></span>
 
           <h1 className="font-serif text-[2rem] lg:text-[2.75rem] leading-[1.08] mt-10 lg:mt-16 tracking-[-0.02em]">
             Know exactly who owes you, and since when.
@@ -82,7 +83,7 @@ export default function LoginPage() {
         <div className="w-full max-w-[22rem]">
           <h2 className="font-serif text-2xl text-ink">Sign in</h2>
           <p className="text-[0.8125rem] text-ink-muted mt-1.5">
-            New to BillBook?{" "}
+            New to Nvoice?{" "}
             <Link href="/register" className="text-bottle-700 underline underline-offset-2 hover:no-underline">
               Open a business account
             </Link>

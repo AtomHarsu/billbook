@@ -1,5 +1,6 @@
 "use client";
 
+import RowActions from "@/components/RowActions";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
@@ -198,6 +199,7 @@ export default function CustomersPage() {
                     <Th right>Received</Th>
                     <Th right>Outstanding</Th>
                     <Th right>Overdue</Th>
+                    <Th right>Actions</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -222,6 +224,18 @@ export default function CustomersPage() {
                       <Td right><Money value={s.outstanding} bold /></Td>
                       <Td right>
                         {s.overdue > 0.01 ? <Money value={s.overdue} tone="bad" bold /> : <span className="text-ink-faint">—</span>}
+                      </Td>
+                      <Td right>
+                        <RowActions
+                          kind="customer"
+                          id={c.id}
+                          name={c.name}
+                          canEdit={store.allows("customer.manage")}
+                          onEdit={() => {
+                            setDraft(toDraft(c, business.state));
+                            setFormOpen(true);
+                          }}
+                        />
                       </Td>
                     </tr>
                   ))}

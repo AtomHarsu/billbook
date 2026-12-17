@@ -1,5 +1,6 @@
 "use client";
 
+import RowActions from "@/components/RowActions";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -261,6 +262,7 @@ export default function PaymentsPage() {
                     <Th>Reference</Th>
                     <Th>Against</Th>
                     <Th right>Amount</Th>
+                    <Th right>Actions</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -299,6 +301,9 @@ export default function PaymentsPage() {
                       <Td right>
                         <Money value={r.payment.amount} bold tone={isIn ? "good" : undefined} />
                       </Td>
+                      <Td right>
+                        <RowActions kind="payment" id={r.payment.id} name={r.payment.voucher_no} editHref={`/payments/new?edit=${r.payment.id}`} canEdit={store.allows("payment.record")} />
+                      </Td>
                     </tr>
                   ))}
                 </tbody>
@@ -306,6 +311,7 @@ export default function PaymentsPage() {
                   <tr className="bg-canvas font-semibold">
                     <Td colSpan={6}>Total ({totals.count})</Td>
                     <Td right><Money value={totals.total} bold /></Td>
+                    <Td />
                   </tr>
                 </tfoot>
               </Table>

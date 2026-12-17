@@ -34,7 +34,7 @@ export default function TrialBanner({ className = "" }: { className?: string }) 
             {reached ? (
               <>
                 <strong>Free-trial limit reached.</strong> You have created all {limit} invoices included in your trial.
-                Contact BillBook support to continue.
+                Contact Nvoice support to continue.
               </>
             ) : (
               <>

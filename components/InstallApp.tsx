@@ -12,7 +12,7 @@ const DISMISS_KEY = "billbook-install-dismissed";
 /**
  * Install state shared by the two buttons below. Chrome, Edge and Android offer
  * a real install prompt; iPhone and iPad have no prompt, so we show the two
- * taps instead. Everything stays hidden once BillBook runs as an installed app.
+ * taps instead. Everything stays hidden once Nvoice runs as an installed app.
  */
 function useInstall() {
   const [event, setEvent] = useState<InstallEvent | null>(null);
@@ -52,7 +52,7 @@ function useInstall() {
   return { event, ios, installed, install, available: !installed && (Boolean(event) || ios) };
 }
 
-/** "Install BillBook app" row inside the side menu. */
+/** "Install Nvoice app" row inside the side menu. */
 export default function InstallApp() {
   const { available, event, install } = useInstall();
   const [hint, setHint] = useState(false);
@@ -64,7 +64,7 @@ export default function InstallApp() {
         onClick={() => (event ? void install() : setHint((h) => !h))}
       >
         <span aria-hidden className="w-[18px] text-center">⤓</span>
-        Install BillBook app
+        Install Nvoice app
       </button>
       {hint && (
         <p className="mt-1 px-3 text-2xs text-bottle-200/70">Tap the Share button in Safari, then &ldquo;Add to Home Screen&rdquo;.</p>
@@ -91,7 +91,7 @@ export function InstallBanner() {
   return (
     <div className="no-print lg:hidden bg-bottle-700 text-white px-3 py-2.5 flex items-center gap-3">
       <div className="min-w-0 flex-1">
-        <div className="text-[0.8125rem] leading-tight">Install BillBook on your phone</div>
+        <div className="text-[0.8125rem] leading-tight">Install Nvoice on your phone</div>
         <div className="text-2xs text-bottle-100/70 mt-0.5">
           {event ? "Opens like an app, straight from your home screen." : "Tap Share in Safari, then “Add to Home Screen”."}
         </div>

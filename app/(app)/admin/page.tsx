@@ -35,7 +35,7 @@ import {
 import type { Role } from "@/lib/types";
 
 /**
- * For the people who run BillBook itself: every business that has signed up,
+ * For the people who run Nvoice itself: every business that has signed up,
  * how many invoices it has used, its free-trial limit (changeable per
  * business), and a way to restore a locked-out admin.
  */
@@ -77,7 +77,7 @@ export default function AdminPage() {
     return (
       <Card>
         <EmptyState
-          title="This page is for BillBook administrators"
+          title="This page is for Nvoice administrators"
           body="Your account isn't set up as one."
           action={
             <Link href="/dashboard" className="btn btn-secondary">
@@ -180,7 +180,7 @@ export default function AdminPage() {
     <>
       <PageHeader
         title="Administration"
-        subtitle="Every business on BillBook, its invoice allowance, and access recovery."
+        subtitle="Every business on Nvoice, its invoice allowance, and access recovery."
       />
 
       <StatStrip

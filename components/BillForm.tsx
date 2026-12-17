@@ -173,7 +173,7 @@ export default function BillForm({ existing }: { existing?: Bill }) {
           {!existing && (
             <Card title="Read a bill from a photo">
               <p className="text-sm text-ink-soft">
-                Photograph your vendor&apos;s bill. BillBook reads the vendor, bill number, date and amounts on this device
+                Photograph your vendor&apos;s bill. Nvoice reads the vendor, bill number, date and amounts on this device
                 (free, nothing is uploaded) and fills in the form below. You check it, then record it.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

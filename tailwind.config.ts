@@ -2,7 +2,7 @@ import type { Config } from "tailwindcss";
 
 /**
  * The palette is drawn from the subject: a bound account ledger on a desk.
- * Deep teal is the brand ink, sand is the desk, paper is warm white, and colour elsewhere only ever encodes money state —
+ * Navy and blue (from the Nvoice logo) are the brand ink, a cool grey-blue is the desk, paper is white, orange is the accent, and colour elsewhere only ever encodes money state —
  * red for overdue, ochre for what you owe.
  */
 const config: Config = {
@@ -10,27 +10,32 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#F0EEE7",
-        paper: "#FFFEFB",
+        canvas: "#EEF2F8",
+        paper: "#FFFFFF",
         ink: {
-          DEFAULT: "#14282B",
-          soft: "#3F5457",
-          muted: "#6C7F81",
-          faint: "#9AA8A9",
+          DEFAULT: "#0C2240",
+          soft: "#3B506E",
+          muted: "#667892",
+          faint: "#98A6BC",
         },
         rule: {
-          DEFAULT: "#DEDBD0",
-          soft: "#E9E6DC",
-          strong: "#C9C5B8",
+          DEFAULT: "#D9E1EE",
+          soft: "#E6EBF4",
+          strong: "#C0CCDF",
         },
         bottle: {
-          50: "#EAF3F4",
-          100: "#CFE4E7",
-          200: "#9CC6CC",
-          600: "#0E5560",
-          700: "#0B454E",
-          800: "#08353C",
-          900: "#052428",
+          50: "#EAF3FD",
+          100: "#CFE3F9",
+          200: "#93C0F1",
+          600: "#0173DE",
+          700: "#0159B5",
+          800: "#012F64",
+          900: "#012751",
+        },
+        accent: {
+          DEFAULT: "#FF8904",
+          soft: "#FFF1E0",
+          dark: "#B35A00",
         },
         signal: {
           red: "#B8422E",
@@ -57,8 +62,8 @@ const config: Config = {
         xl: "8px",
       },
       boxShadow: {
-        lift: "0 1px 2px rgba(20,40,43,.05), 0 8px 24px -12px rgba(20,40,43,.18)",
-        float: "0 24px 60px -24px rgba(5,36,40,.45)",
+        lift: "0 1px 2px rgba(1,39,81,.05), 0 8px 24px -12px rgba(1,39,81,.18)",
+        float: "0 24px 60px -24px rgba(1,39,81,.45)",
       },
     },
   },

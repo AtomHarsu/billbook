@@ -1,4 +1,4 @@
-// Core domain types for BillBook.
+// Core domain types for Nvoice.
 // Field names are snake_case so they map 1:1 onto the Supabase tables
 // defined in supabase/schema.sql.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
@@ -34,8 +34,10 @@ export default function NewPaymentPage() {
   const search = useSearchParams();
   const { toast, toastNode } = useToast();
 
-  const direction = (search.get("direction") === "out" ? "out" : "in") as "in" | "out";
-  const presetParty = search.get("party") ?? "";
+  const editId = search.get("edit");
+  const editing = editId ? store.payments.find((p) => p.id === editId) : undefined;
+  const direction = (editing?.direction ?? (search.get("direction") === "out" ? "out" : "in")) as "in" | "out";
+  const presetParty = editing?.party_id ?? search.get("party") ?? "";
   const presetDoc = search.get("invoice") ?? search.get("bill") ?? "";
 
   const [partyId, setPartyId] = useState(presetParty);
@@ -47,16 +49,36 @@ export default function NewPaymentPage() {
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!editing || filled.current) return;
+    filled.current = true;
+    setPartyId(editing.party_id);
+    setDate(editing.payment_date);
+    setAmount(String(editing.amount));
+    setMode(editing.mode);
+    setReference(editing.reference ?? "");
+    setRemarks(editing.remarks ?? "");
+    setAlloc(Object.fromEntries(editing.allocations.map((a) => [a.target_id, a.amount.toFixed(2)])));
+  }, [editing]);
+
   const isIn = direction === "in";
   const parties = isIn
     ? store.customers.filter((c) => c.active || c.id === presetParty)
     : store.vendors.filter((v) => v.active || v.id === presetParty);
   const party = parties.find((p) => p.id === partyId);
 
+  // When editing, this payment's own allocations are taken back out first, so
+  // the documents it settled show their balance as if it had not been made.
+  const view = useMemo(
+    () => (editing ? { ...store, payments: store.payments.filter((p) => p.id !== editing.id) } : store),
+    [store, editing]
+  );
+
   const openDocs = useMemo(() => {
     if (!partyId) return [];
     if (isIn) {
-      return openInvoices(store)
+      return openInvoices(view)
         .filter((r) => r.invoice.customer_id === partyId)
         .map((r) => ({
           id: r.invoice.id,
@@ -67,7 +89,7 @@ export default function NewPaymentPage() {
           overdue: r.daysOverdue,
         }));
     }
-    return openBills(store)
+    return openBills(view)
       .filter((r) => r.bill.vendor_id === partyId)
       .map((r) => ({
         id: r.bill.id,
@@ -77,7 +99,7 @@ export default function NewPaymentPage() {
         balance: r.balance,
         overdue: r.daysOverdue,
       }));
-  }, [partyId, isIn, store]);
+  }, [partyId, isIn, view]);
 
   // Pre-fill from an invoice/bill the user came in from.
   useEffect(() => {
@@ -134,6 +156,23 @@ export default function NewPaymentPage() {
     if ((mode === "bank" || mode === "upi" || mode === "cheque") && !reference.trim())
       return setError("Enter the transaction, UPI or cheque reference.");
 
+    if (editing) {
+      store.updatePayment(editing.id, {
+        direction,
+        party_id: partyId,
+        payment_date: date,
+        amount: amountNum,
+        mode,
+        reference: reference.trim() || undefined,
+        remarks: remarks.trim() || undefined,
+        allocations: Object.entries(alloc)
+          .map(([target_id, v]) => ({ target_id, amount: Number(v) || 0 }))
+          .filter((a) => a.amount > 0),
+      });
+      toast("Payment updated");
+      router.push(`/payments/${editing.id}`);
+      return;
+    }
     const created = store.createPayment({
       direction,
       party_id: partyId,
@@ -173,14 +212,19 @@ export default function NewPaymentPage() {
     <>
       <PageHeader
         back={{ href: "/payments", label: "Payments" }}
-        title={isIn ? "Record customer payment" : "Record vendor payment"}
+        title={editing ? `Edit ${editing.voucher_no}` : isIn ? "Record customer payment" : "Record vendor payment"}
         subtitle={
-          <>
-            {isIn ? "Receipt" : "Voucher"} number <strong className="text-ink-soft">{voucherNo}</strong> will be
-            assigned automatically.
-          </>
+          editing ? (
+            <>Changes replace this entry. The {isIn ? "receipt" : "voucher"} number stays the same.</>
+          ) : (
+            <>
+              {isIn ? "Receipt" : "Voucher"} number <strong className="text-ink-soft">{voucherNo}</strong> will be
+              assigned automatically.
+            </>
+          )
         }
         actions={
+          editing ? undefined : (
           <div className="inline-flex p-1 bg-rule-soft rounded-lg">
             <Link
               href="/payments/new?direction=in"
@@ -199,6 +243,7 @@ export default function NewPaymentPage() {
               Money out
             </Link>
           </div>
+          )
         }
       />
 
@@ -443,7 +488,7 @@ export default function NewPaymentPage() {
 
             <div className="mt-4 space-y-2">
               <button className="btn btn-primary w-full" onClick={save}>
-                {isIn ? "Record receipt" : "Record payment"}
+                {editing ? "Save changes" : isIn ? "Record receipt" : "Record payment"}
               </button>
               <button className="btn btn-secondary w-full" onClick={() => router.push("/payments")}>
                 Cancel

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Illustration, artFor, type ArtName } from "./Illustrations";
 import { IconChevron, IconClose, IconEye, IconEyeOff, IconSearch } from "./icons";
 import { inr } from "@/lib/format";
 
@@ -152,13 +153,17 @@ export function EmptyState({
   title,
   body,
   action,
+  art,
 }: {
   title: string;
   body?: string;
   action?: React.ReactNode;
+  /** Pick an illustration by name; by default it is chosen from the wording. */
+  art?: ArtName;
 }) {
   return (
-    <div className="text-center py-12 px-5">
+    <div className="text-center py-10 px-5">
+      <Illustration name={art ?? artFor(`${title} ${body ?? ""}`)} className="mx-auto mb-4 w-44 h-auto" />
       <p className="font-serif text-lg text-ink">{title}</p>
       {body && <p className="text-[0.8125rem] text-ink-muted mt-1.5 max-w-sm mx-auto leading-relaxed">{body}</p>}
       {action && <div className="mt-5 flex justify-center">{action}</div>}

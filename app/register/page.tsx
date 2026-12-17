@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/Logo";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -59,10 +60,7 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-canvas px-4 py-8 sm:py-12">
       <div className="max-w-xl mx-auto">
         <Link href="/login" className="flex items-center gap-2.5 mb-6">
-          <div className="w-10 h-10 rounded-lg bg-bottle-700 text-white font-bold flex items-center justify-center">
-            BB
-          </div>
-          <span className="text-lg font-bold text-ink">BillBook</span>
+          <Wordmark className="h-10" />
         </Link>
 
         <div className="sheet p-5 sm:p-7">
@@ -95,8 +93,8 @@ export default function RegisterPage() {
 
           {step === 1 && (
             <p className="mt-3 rounded-lg bg-bottle-50 border border-bottle-100 px-3 py-2 text-[0.8125rem] text-bottle-700">
-              <strong>Free trial:</strong> create up to 25 invoices at no cost. No card needed. Anyone can register; there is
-              no waiting for approval.
+              <strong>Free trial:</strong> create up to 25 invoices at no cost. No card needed. New accounts are reviewed
+              first: you can create invoices once the Nvoice team approves your business.
             </p>
           )}
 

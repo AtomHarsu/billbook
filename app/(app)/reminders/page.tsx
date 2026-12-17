@@ -291,7 +291,7 @@ export default function RemindersPage() {
             checked={store.reminders.channel_in_app}
             onChange={(v) => store.updateReminders({ channel_in_app: v })}
             label="In-app notifications"
-            hint="Badge and alerts inside BillBook."
+            hint="Badge and alerts inside Nvoice."
           />
           <Toggle
             checked={store.reminders.channel_email}

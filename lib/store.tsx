@@ -54,7 +54,7 @@ interface State {
   products: Product[];
   stockAdjustments: StockAdjustment[];
   sessionUserId: string | null;
-  /** True for the people who run BillBook itself (see migration 002). */
+  /** True for the people who run Nvoice itself (see migration 002). */
   isPlatformAdmin: boolean;
   dismissedNotifications: string[];
 }
@@ -237,6 +237,7 @@ interface Ctx extends State {
 
   nextVoucherNo: (direction: "in" | "out") => string;
   createPayment: (input: NewPaymentInput) => Payment;
+  updatePayment: (id: string, input: Omit<NewPaymentInput, "voucher_no">) => void;
   deletePayment: (id: string, reason: string) => void;
 
   /** Permanently delete a record and everything that hangs off it. Admins only. */
@@ -1042,6 +1043,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [audit, enqueue, refreshBusiness, update]
   );
 
+  const updatePayment: Ctx["updatePayment"] = useCallback(
+    (id, input) => {
+      const existing = stateRef.current.payments.find((x) => x.id === id);
+      if (!existing) return;
+      const next: Payment = {
+        ...existing,
+        party_id: input.party_id,
+        payment_date: input.payment_date,
+        amount: r2(input.amount),
+        mode: input.mode,
+        reference: input.reference,
+        remarks: input.remarks,
+        allocations: input.allocations.filter((a) => a.amount > 0).map((a) => ({ ...a, amount: r2(a.amount) })),
+      };
+      update((p) => ({
+        ...p,
+        payments: p.payments.map((x) => (x.id === id ? next : x)),
+        audit: audit(p, "Edited payment entry", existing.voucher_no, `${existing.amount} → ${next.amount}`),
+      }));
+      enqueue(() => db.replacePayment(next));
+    },
+    [audit, enqueue, update]
+  );
+
   const deletePayment: Ctx["deletePayment"] = useCallback(
     (id, reason) => {
       const existing = stateRef.current.payments.find((p) => p.id === id);
@@ -1162,6 +1187,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cancelBill,
     nextVoucherNo,
     createPayment,
+    updatePayment,
     deletePayment,
     deleteRecord,
     dismissNotification,

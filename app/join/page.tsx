@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/Logo";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,7 +33,7 @@ export default function JoinPage() {
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-[22rem]">
-        <p className="font-serif text-lg text-ink">BillBook</p>
+        <Wordmark className="h-9" />
         <h1 className="font-serif text-2xl text-ink mt-8">Join your team</h1>
         <p className="text-[0.8125rem] text-ink-muted mt-1.5">
           Use the email address your admin added, and choose a password.

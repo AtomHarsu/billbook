@@ -3,19 +3,20 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
+import { Wordmark } from "@/components/Logo";
 
 const COPY = {
   pending: {
     title: "Your account is awaiting approval",
-    body: "Thanks for signing up. A BillBook administrator reviews every new business before it can start invoicing. You can close this page and sign in again later.",
+    body: "Thanks for signing up. A Nvoice administrator reviews every new business before it can start invoicing. You can close this page and sign in again later.",
   },
   rejected: {
     title: "Your sign-up was not approved",
-    body: "The BillBook administrator declined this business account.",
+    body: "The Nvoice administrator declined this business account.",
   },
   suspended: {
     title: "This account is suspended",
-    body: "Access to this business has been paused by the BillBook administrator.",
+    body: "Access to this business has been paused by the Nvoice administrator.",
   },
 } as const;
 
@@ -58,7 +59,7 @@ export default function PendingPage() {
   return (
     <main className="min-h-screen flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-md">
-        <p className="font-serif text-lg">BillBook</p>
+        <Wordmark className="h-9" />
         <h1 className="font-serif text-2xl mt-8 tracking-[-0.01em]">{copy.title}</h1>
         <p className="mt-1 text-sm text-ink-muted">{gate.business_name}</p>
         <p className="mt-4 text-[0.9375rem] leading-relaxed text-ink-soft">{copy.body}</p>

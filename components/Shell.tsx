@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkTile } from "./Logo";
 import InstallApp, { InstallBanner } from "./InstallApp";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
@@ -65,9 +66,9 @@ const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
   },
 ];
 
-/** Only for the people who run BillBook itself. */
+/** Only for the people who run Nvoice itself. */
 const ADMIN_GROUP = {
-  heading: "BillBook",
+  heading: "Nvoice",
   items: [{ href: "/admin", label: "Administration", short: "Admin", Icon: IconShield }] as NavItem[],
 };
 
@@ -270,9 +271,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
 function BrandMark({ name }: { name: string }) {
   return (
-    <div className="min-w-0">
-      <div className="font-serif text-[1.0625rem] text-white leading-tight">BillBook</div>
-      <div className="text-2xs text-bottle-200/60 mt-0.5 truncate">{name}</div>
+    <div className="min-w-0 flex items-center gap-2.5">
+      <MarkTile size={36} />
+      <div className="min-w-0">
+        <div className="font-serif text-[1.0625rem] text-white leading-tight">Nvoice</div>
+        <div className="text-2xs text-bottle-200/60 mt-0.5 truncate">{name}</div>
+      </div>
     </div>
   );
 }

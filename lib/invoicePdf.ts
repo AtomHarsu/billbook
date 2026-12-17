@@ -11,11 +11,11 @@ import type { Business, Customer, Invoice } from "./types";
 import { itemAmounts, invoiceTotals } from "./calc";
 import { amountInWords, fmtDate, num } from "./format";
 
-const INK: [number, number, number] = [20, 40, 43];
-const SOFT: [number, number, number] = [63, 84, 87];
-const FAINT: [number, number, number] = [130, 146, 148];
-const RULE: [number, number, number] = [222, 219, 208];
-const BRAND: [number, number, number] = [11, 69, 78];
+const INK: [number, number, number] = [12, 34, 64];
+const SOFT: [number, number, number] = [59, 80, 110];
+const FAINT: [number, number, number] = [130, 146, 170];
+const RULE: [number, number, number] = [217, 225, 238];
+const BRAND: [number, number, number] = [1, 47, 100];
 const RED: [number, number, number] = [184, 66, 46];
 
 /** The standard PDF fonts have no rupee sign, so amounts are written "Rs." */
@@ -354,7 +354,7 @@ export async function buildInvoicePdf({ business, invoice, customer, paid, cance
     doc.addImage(signature.dataUrl, signature.format, sigX + (sigW - w) / 2, y - 2, w, h);
   }
   const sigLineY = y + 54;
-  line(sigLineY, [201, 197, 184], 0.7, sigX, right);
+  line(sigLineY, [192, 204, 223], 0.7, sigX, right);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   color(INK);

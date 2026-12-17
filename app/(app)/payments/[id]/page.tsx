@@ -299,11 +299,18 @@ export default function PaymentDetailPage() {
 
       <div className="no-print mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <p className="text-2xs text-ink-faint">Recorded {fmtDateTime(payment.created_at)}</p>
-        {store.role === "admin" && (
-          <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
-            Delete entry
-          </button>
-        )}
+        <div className="flex gap-2">
+          {store.allows("payment.record") && (
+            <Link href={`/payments/new?edit=${payment.id}`} className="btn btn-secondary btn-sm">
+              Edit entry
+            </Link>
+          )}
+          {store.role === "admin" && (
+            <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
+              Delete entry
+            </button>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog

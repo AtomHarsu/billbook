@@ -40,7 +40,7 @@ export function explain(e: unknown): string {
   if (!err) return "Something went wrong.";
   const text = err.message ?? "";
   if (/INVOICE_LIMIT_REACHED/.test(text))
-    return "This account has used all of its invoices. Ask BillBook support to raise your limit.";
+    return "This account has used all of its invoices. Ask Nvoice support to raise your limit.";
   if (/LAST_ADMIN/.test(text))
     return "A business must keep at least one active admin. Make someone else an admin first.";
   if (/over_email_send_rate_limit|email rate limit|rate limit/i.test(text))
@@ -399,6 +399,27 @@ export async function insertPayment(p: Payment, takeNumber: boolean, createdBy?:
   return voucher_no;
 }
 
+/** Edit a payment in place: header, then its allocations. The voucher number and id stay. */
+export async function replacePayment(p: Payment) {
+  const sb = getSupabase();
+  const { allocations, id, business_id, voucher_no, created_at, ...fields } = p;
+  void business_id; void voucher_no; void created_at;
+  must(await sb.from("payments").update(fields).eq("id", id));
+  must(await sb.from("payment_allocations").delete().eq("payment_id", id));
+  if (allocations.length) {
+    must(
+      await sb.from("payment_allocations").insert(
+        allocations.map((a) => ({
+          payment_id: id,
+          invoice_id: p.direction === "in" ? a.target_id : null,
+          bill_id: p.direction === "out" ? a.target_id : null,
+          amount: a.amount,
+        }))
+      )
+    );
+  }
+}
+
 /** Permanent delete (admins and platform admins only; enforced in migration 004). */
 export async function deleteRecord(
   kind: "invoice" | "bill" | "customer" | "vendor" | "product",
@@ -438,7 +459,7 @@ export const uploadSignature = (businessId: string, file: File) => uploadBrandIm
 /* ---------------------------- settings and team ---------------------------- */
 
 export async function updateBusinessRow(id: string, patch: Partial<Business>) {
-  // The invoice limit is changed only by a BillBook administrator, never from here.
+  // The invoice limit is changed only by a Nvoice administrator, never from here.
   const { id: _id, invoice_limit: _limit, ...rest } = patch;
   void _id;
   void _limit;
@@ -519,7 +540,7 @@ export interface AdminUser {
   active: boolean;
 }
 
-/** True for the people who run BillBook itself. Quietly false if migration 002 isn't applied. */
+/** True for the people who run Nvoice itself. Quietly false if migration 002 isn't applied. */
 export async function isPlatformAdmin(): Promise<boolean> {
   const { data, error } = await getSupabase().rpc("is_platform_admin");
   if (error) return false;

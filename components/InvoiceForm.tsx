@@ -116,7 +116,7 @@ export default function InvoiceForm({ existing }: { existing?: Invoice }) {
 
   function save(status: "draft" | "sent") {
     if (blockedByLimit) {
-      setError(`Your free-trial limit of ${quota.limit} invoices is used up. Contact BillBook support to continue.`);
+      setError(`Your free-trial limit of ${quota.limit} invoices is used up. Contact Nvoice support to continue.`);
       return;
     }
     const problem = validate();

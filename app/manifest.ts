@@ -3,15 +3,15 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "BillBook — GST Invoicing",
-    short_name: "BillBook",
+    name: "Nvoice — GST Invoicing",
+    short_name: "Nvoice",
     description: "GST invoices, customer payments and vendor bills for Indian small businesses.",
     lang: "en-IN",
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#F0EEE7",
-    theme_color: "#0E5560",
+    background_color: "#EEF2F8",
+    theme_color: "#012F64",
     categories: ["business", "finance", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

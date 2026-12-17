@@ -741,7 +741,7 @@ function SecurityTab() {
   const [pwBusy, setPwBusy] = useState(false);
 
   const items = [
-    { label: "Email and password sign-in", state: "Passwords are hashed by Supabase Auth and never stored by BillBook" },
+    { label: "Email and password sign-in", state: "Passwords are hashed by Supabase Auth and never stored by Nvoice" },
     { label: "Separate book per business", state: "Row Level Security on every table: one business can never read another's data" },
     { label: "Role-based permissions", state: "Enforced in the app and in the database, so a viewer cannot write even through the API" },
     { label: "Audit trail of important changes", state: "See the Audit tab" },

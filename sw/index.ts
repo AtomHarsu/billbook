@@ -2,10 +2,10 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 /**
- * BillBook's service worker (built by Serwist, open source).
+ * Nvoice's service worker (built by Serwist, open source).
  *
  * It does three things and nothing else:
- *   1. keeps the app's own files (scripts, styles, icons) so BillBook opens fast
+ *   1. keeps the app's own files (scripts, styles, icons) so Nvoice opens fast
  *      and the installed app starts even with a weak connection;
  *   2. shows a friendly "You're offline" page when a page can't be reached;
  *   3. nothing else. Business data is never cached here: every request to

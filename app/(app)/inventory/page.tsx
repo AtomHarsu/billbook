@@ -1,5 +1,6 @@
 "use client";
 
+import RowActions from "@/components/RowActions";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
@@ -280,6 +281,7 @@ export default function InventoryPage() {
                               Edit
                             </button>
                           )}
+                          <RowActions kind="product" id={l.product.id} name={l.product.name} canEdit={false} />
                           <Link href={`/inventory/${l.product.id}`} className="p-2 text-ink-faint hover:text-ink" aria-label="Stock history">
                             <IconChevron className="w-4 h-4" />
                           </Link>
