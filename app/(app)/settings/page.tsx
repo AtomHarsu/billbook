@@ -132,6 +132,35 @@ function BusinessTab() {
               <input className="input" value={form.country} onChange={set("country")} />
             </Field>
           </div>
+          <div className="pt-2">
+            <p className="text-sm font-medium text-ink">Bank and UPI details</p>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Printed on every invoice so customers know where to pay. Leave blank to print nothing. A UPI ID also adds a
+              scan-to-pay QR code.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label="Account holder name">
+              <input className="input" value={form.bank_account_holder ?? ""} onChange={set("bank_account_holder")} />
+            </Field>
+            <Field label="Bank name">
+              <input className="input" value={form.bank_name ?? ""} onChange={set("bank_name")} />
+            </Field>
+          </div>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <Field label="Account number">
+              <input className="input" inputMode="numeric" value={form.bank_account_no ?? ""} onChange={set("bank_account_no")} />
+            </Field>
+            <Field label="IFSC code">
+              <input className="input uppercase" value={form.bank_ifsc ?? ""} onChange={set("bank_ifsc")} />
+            </Field>
+            <Field label="Branch">
+              <input className="input" value={form.bank_branch ?? ""} onChange={set("bank_branch")} />
+            </Field>
+          </div>
+          <Field label="UPI ID" hint="For example name@okbank. Adds a QR code to invoices.">
+            <input className="input lowercase" value={form.upi_id ?? ""} onChange={set("upi_id")} />
+          </Field>
           <div className="grid sm:grid-cols-2 gap-4">
             <Field label="Financial year from">
               <input className="input" type="date" value={form.fy_start} onChange={set("fy_start")} />

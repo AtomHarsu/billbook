@@ -30,6 +30,13 @@ export interface Business {
   next_receipt_no: number;
   voucher_prefix: string;
   next_voucher_no: number;
+  /** Where customers can pay: printed on invoices (see migration 005). */
+  bank_account_holder?: string | null;
+  bank_name?: string | null;
+  bank_account_no?: string | null;
+  bank_ifsc?: string | null;
+  bank_branch?: string | null;
+  upi_id?: string | null;
   default_terms?: string;
   default_notes?: string;
 }

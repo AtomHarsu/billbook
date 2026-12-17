@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import PayTo from "@/components/PayTo";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useStore } from "@/lib/store";
@@ -432,6 +433,7 @@ export default function InvoiceDetailPage() {
                 </div>
               )}
               {invoice.notes && <p className="font-serif text-xs text-ink-soft italic">{invoice.notes}</p>}
+              <PayTo business={business} amount={balance} invoiceNo={invoice.invoice_no} />
             </div>
             <div className="sm:text-right flex flex-col sm:items-end justify-end">
               <div className="h-14 flex items-end sm:justify-center w-48">

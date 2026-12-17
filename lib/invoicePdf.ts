@@ -7,6 +7,7 @@
  * the app.
  */
 
+import { bankLines, upiQr } from "./payInfo";
 import type { Business, Customer, Invoice } from "./types";
 import { itemAmounts, invoiceTotals } from "./calc";
 import { amountInWords, fmtDate, num } from "./format";
@@ -319,8 +320,13 @@ export async function buildInvoicePdf({ business, invoice, customer, paid, cance
   const sigBlock = 96;
   const termsLines = invoice.terms ? wrap(invoice.terms, 280) : [];
   const notesLines = invoice.notes ? wrap(invoice.notes, 280) : [];
-  const termsH = (termsLines.length + notesLines.length) * 11 + (termsLines.length ? 16 : 0) + 8;
-  if (y + Math.max(termsH, sigBlock) > H - M) {
+  const payRows = bankLines(business).flatMap((l) => wrap(`${l.label}: ${l.value}`, 190));
+  const qrUrl = payRows.length
+    ? await upiQr(business, Math.max(0, invoice.grand_total - paid), invoice.invoice_no, 220)
+    : null;
+  const payH = payRows.length ? 18 + payRows.length * 11 : 0;
+  const termsH = (termsLines.length + notesLines.length) * 11 + (termsLines.length ? 16 : 0) + 8 + payH;
+  if (y + Math.max(termsH, sigBlock, qrUrl ? 90 : 0) > H - M) {
     doc.addPage();
     y = M;
   }
@@ -344,6 +350,23 @@ export async function buildInvoicePdf({ business, invoice, customer, paid, cance
     doc.setFontSize(8.5);
     color(SOFT);
     doc.text(notesLines, M, cy, { lineHeightFactor: 1.3 });
+    cy += notesLines.length * 11 + 6;
+  }
+  if (payRows.length) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    color(FAINT);
+    doc.text("PAY TO", M, cy + 6);
+    doc.setFontSize(8.5);
+    color(SOFT);
+    doc.text(payRows, M, cy + 18, { lineHeightFactor: 1.3 });
+    if (qrUrl) {
+      const qx = M + 205;
+      doc.addImage(qrUrl, "PNG", qx, y - 2, 70, 70);
+      doc.setFontSize(7);
+      color(FAINT);
+      doc.text("Scan to pay", qx + 35, y + 76, { align: "center" });
+    }
   }
 
   // signature, right aligned
